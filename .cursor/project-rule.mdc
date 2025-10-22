@@ -1,0 +1,76 @@
+---
+alwaysApply: true
+---
+# Go 项目规则（kbchat）
+
+## 工具链与模块
+
+- 必须使用 Go Modules（见 `go.mod`，当前 Go 版本以其中声明为准）。
+- 依赖管理：
+  - ✅ `go get module@version` 增加/升级依赖
+  - ✅ `go mod tidy` 清理与同步依赖
+  - ❌ 禁用 `dep` / `glide` / Python 包管理器（`pip`/`uv`/`conda`）
+
+## 构建与运行
+
+- 构建：
+  - ✅ `go build ./...`
+- 运行（CLI 应用）：
+  - ✅ `go run .`（需存在 `main` 入口）
+  - 或按子命令入口运行：`go run . <subcommand>`
+
+## 测试
+
+- 单元测试：
+  - ✅ `go test ./... -v`
+  - 建议在重要变更时增加：`-race -cover`
+
+## 代码格式与静态检查
+
+- 格式化：
+  - ✅ `go fmt ./...` 或 `gofmt -s -w .`
+- Lint（推荐）：
+  - ✅ `golangci-lint run`（若仓库包含 `.golangci.yml`）
+  - 未安装时：参考 `golangci-lint` 官方安装指引
+
+## 命令行框架（Cobra）
+
+- 建议使用 `github.com/spf13/cobra` 构建 CLI：
+  - 依赖：`go get github.com/spf13/cobra@latest`
+  - 入口：`cmd/root.go` 提供 `Execute()`；子命令放置于 `cmd/` 目录
+
+## 配置与环境变量
+
+- 环境变量优先，支持 `.env` 文件（推荐 `github.com/joho/godotenv` 配合 `github.com/spf13/viper`）。
+- `.env` 仅用于本地开发，不得提交敏感信息；提供 `/.env.example` 作为示例。
+- 约定：环境变量使用大写下划线（如 `LLM_MODEL`），在代码中通过 Viper 使用小写键（如 `llm_model`）进行绑定。
+
+## 提交前检查（建议）
+
+1. 运行 `go fmt ./...`
+2. 运行 `golangci-lint run`（若可用）
+3. 运行 `go test ./... -race`
+
+## 禁止项
+
+- 禁止在本项目中使用 Python 工具链相关命令（`uv`、`pip`、`conda`、`pytest` 等）。
+- 禁止提交任何密钥/令牌到版本库（使用环境变量或密钥管理服务）。
+
+## 常用示例
+
+```bash
+# 拉取依赖并整理
+go mod tidy
+
+# 增加依赖（示例：Viper & godotenv & Cobra）
+go get github.com/spf13/viper@latest
+go get github.com/joho/godotenv@latest
+go get github.com/spf13/cobra@latest
+
+# 运行 CLI（有 main 入口时）
+go run . --help
+
+# 测试与格式化
+go test ./... -v
+go fmt ./...
+```

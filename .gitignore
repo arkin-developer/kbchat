@@ -1,0 +1,36 @@
+# Go build artifacts
+bin/
+dist/
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+*.log
+
+# Module/vendor
+vendor/
+
+# IDE/editor
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Env & local
+.env
+.env.*
+!.env.example
+
+# Cache
+**/.DS_Store
+**/.cache/
+**/.pytest_cache/
+
+# Cursor metadata
+.cursor/history/
+.cursor/local/
+.cursor/tmp/
+
