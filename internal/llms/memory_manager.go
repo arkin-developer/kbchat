@@ -2,6 +2,7 @@ package llms
 
 import (
 	"github.com/arkin-developer/kbchat/internal/config"
+	"github.com/arkin-developer/kbchat/internal/logger"
 	"github.com/cloudwego/eino/schema"
 )
 
@@ -28,8 +29,10 @@ func NewConversationMemoryFromConfig() *ConversationMemory {
 	// 如果配置中没有设置，使用默认值
 	if maxSize <= 0 {
 		maxSize = 20 // 默认保存20条消息
+		logger.Warn("使用默认内存窗口大小", "default_size", maxSize)
 	}
 
+	logger.Info("创建对话内存管理器", "max_size", maxSize)
 	return &ConversationMemory{
 		history: make([]*schema.Message, 0),
 		maxSize: maxSize,

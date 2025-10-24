@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/arkin-developer/kbchat/internal/config"
+	"github.com/arkin-developer/kbchat/internal/logger"
 	"github.com/cloudwego/eino-ext/components/model/openai"
 	"github.com/cloudwego/eino/components/prompt"
 	"github.com/cloudwego/eino/schema"
@@ -49,6 +50,8 @@ type Fragment struct {
 
 // 构造函数
 func NewQallm() *Qallm {
+	logger.Info("初始化Qallm实例")
+	
 	qallm := &Qallm{}
 	qallm.SystemPrompt = qallm.GetSystemPrompt()
 	qallm.Memory = NewConversationMemoryFromConfig() // 从配置读取最大保存条数
@@ -56,6 +59,13 @@ func NewQallm() *Qallm {
 	cfg := config.App
 	maxTokens := cfg.LLMMaxTokens
 	temperature := cfg.LLMTemperature
+
+	logger.Info("创建ChatModel", 
+		"model", cfg.LLMModel,
+		"max_tokens", maxTokens,
+		"temperature", temperature,
+		"api_base", cfg.SiliconcloudAPIBase,
+	)
 
 	chatModel, err := openai.NewChatModel(context.Background(), &openai.ChatModelConfig{
 		Model:       cfg.LLMModel,
@@ -65,9 +75,12 @@ func NewQallm() *Qallm {
 		BaseURL:     cfg.SiliconcloudAPIBase,
 	})
 	if err != nil {
+		logger.Error("创建ChatModel失败", "error", err)
 		panic(err)
 	}
 	qallm.ChatModel = chatModel
+	
+	logger.Info("Qallm实例初始化完成", "memory_size", qallm.Memory.GetMaxSize())
 	return qallm
 }
 
@@ -85,34 +98,69 @@ func (q *Qallm) GetSystemPrompt() string {
 
 // Generate 生成回复
 func (q *Qallm) Generate(ctx context.Context, query string, contextDocs []ContextDoc, readerResult *ReaderResult) (*schema.Message, error) {
+	logger.Info("开始生成回复", 
+		"query_length", len(query),
+		"context_docs_count", len(contextDocs),
+		"reader_fragments_count", func() int {
+			if readerResult != nil {
+				return len(readerResult.Fragments)
+			}
+			return 0
+		}(),
+		"memory_size", q.Memory.Size(),
+	)
+
 	q.Memory.AddUserMessage(query)
 	messages := q.buildMessages(query, contextDocs, readerResult)
 
 	response, err := q.ChatModel.Generate(ctx, messages)
 	if err != nil {
+		logger.Error("生成回复失败", "error", err, "query", query)
 		return nil, err
 	}
 
 	q.Memory.AddAssistantMessage(response.Content)
+	
+	logger.Info("回复生成完成", 
+		"response_length", len(response.Content),
+		"memory_size", q.Memory.Size(),
+	)
+	
 	return response, nil
 }
 
 // Stream 流式生成回复
 func (q *Qallm) Stream(ctx context.Context, query string, contextDocs []ContextDoc, readerResult *ReaderResult) (*schema.StreamReader[*schema.Message], error) {
+	logger.Info("开始流式生成回复", 
+		"query_length", len(query),
+		"context_docs_count", len(contextDocs),
+		"reader_fragments_count", func() int {
+			if readerResult != nil {
+				return len(readerResult.Fragments)
+			}
+			return 0
+		}(),
+		"memory_size", q.Memory.Size(),
+	)
+
 	q.Memory.AddUserMessage(query)
 	messages := q.buildMessages(query, contextDocs, readerResult)
 
 	stream, err := q.ChatModel.Stream(ctx, messages)
 	if err != nil {
+		logger.Error("流式生成失败", "error", err, "query", query)
 		return nil, err
 	}
 
+	logger.Info("流式生成开始", "memory_size", q.Memory.Size())
 	return stream, nil
 }
 
 // ClearMemory 清空历史消息
 func (q *Qallm) ClearMemory() {
+	logger.Info("清空历史消息", "previous_size", q.Memory.Size())
 	q.Memory.Clear()
+	logger.Info("历史消息已清空")
 }
 
 // GetMemorySize 获取历史消息数量
@@ -143,7 +191,8 @@ func (q *Qallm) buildMessages(query string, contextDocs []ContextDoc, readerResu
 
 	messages, err := template.Format(context.Background(), variables)
 	if err != nil {
-		panic(fmt.Sprintf("模板格式化失败: %v", err))
+		logger.Error("模板格式化失败", "error", err)
+		panic("模板格式化失败")
 	}
 
 	return messages
