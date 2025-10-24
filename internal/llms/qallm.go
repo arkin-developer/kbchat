@@ -86,7 +86,7 @@ func (q *Qallm) GetSystemPrompt() string {
 // Generate 生成回复
 func (q *Qallm) Generate(ctx context.Context, query string, contextDocs []ContextDoc, readerResult *ReaderResult) (*schema.Message, error) {
 	q.Memory.AddUserMessage(query)
-	messages := q.buildMessagesWithContext(query, contextDocs, readerResult)
+	messages := q.buildMessages(query, contextDocs, readerResult)
 
 	response, err := q.ChatModel.Generate(ctx, messages)
 	if err != nil {
@@ -100,7 +100,7 @@ func (q *Qallm) Generate(ctx context.Context, query string, contextDocs []Contex
 // Stream 流式生成回复
 func (q *Qallm) Stream(ctx context.Context, query string, contextDocs []ContextDoc, readerResult *ReaderResult) (*schema.StreamReader[*schema.Message], error) {
 	q.Memory.AddUserMessage(query)
-	messages := q.buildMessagesWithContext(query, contextDocs, readerResult)
+	messages := q.buildMessages(query, contextDocs, readerResult)
 
 	stream, err := q.ChatModel.Stream(ctx, messages)
 	if err != nil {
@@ -120,8 +120,8 @@ func (q *Qallm) GetMemorySize() int {
 	return q.Memory.Size()
 }
 
-// buildMessagesWithContext 使用 FString 构建消息
-func (q *Qallm) buildMessagesWithContext(query string, contextDocs []ContextDoc, readerResult *ReaderResult) []*schema.Message {
+// buildMessages使用 FString 构建消息
+func (q *Qallm) buildMessages(query string, contextDocs []ContextDoc, readerResult *ReaderResult) []*schema.Message {
 	contextText := q.buildContextText(contextDocs, readerResult)
 
 	template := prompt.FromMessages(schema.FString,
