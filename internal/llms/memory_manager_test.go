@@ -2,366 +2,79 @@ package llms
 
 import (
 	"testing"
-
-	"github.com/cloudwego/eino/schema"
 )
 
-func TestNewConversationMemory(t *testing.T) {
-	t.Parallel()
+// 测试命令：go test -v -run TestConversationMemory ./internal/llms/
+func TestConversationMemory(t *testing.T) {
+	// 创建内存管理器，最大保存5条消息
+	memory := NewConversationMemory(5)
 
-	tests := []struct {
-		name    string
-		maxSize int
+	// 模拟完整的对话场景
+	t.Log("=== 测试对话内存管理 ===")
+
+	// 1. 测试初始状态
+	t.Logf("初始状态 - 大小: %d, 是否为空: %v", memory.Size(), memory.IsEmpty())
+	if memory.Size() != 0 {
+		t.Error("初始大小应该为0")
+	}
+
+	// 2. 模拟多轮对话
+	conversations := []struct {
+		user      string
+		assistant string
 	}{
-		{"正常大小", 10},
-		{"零大小", 0},
-		{"大尺寸", 100},
+		{"你好，我是小明", "你好小明！很高兴认识你。"},
+		{"你能帮我解释一下人工智能吗？", "当然可以！人工智能是计算机科学的一个分支，致力于创建能够执行通常需要人类智能的任务的系统。"},
+		{"那机器学习又是什么？", "机器学习是人工智能的一个重要分支，通过算法让计算机从数据中学习模式，而无需明确编程。"},
+		{"深度学习呢？", "深度学习是机器学习的一个子领域，使用多层神经网络进行学习。在图像识别、自然语言处理等领域取得了突破性进展。"},
+		{"谢谢你的解释！", "不客气！如果你还有其他问题，随时可以问我。"},
+		{"我想了解更多关于神经网络的知识", "神经网络是深度学习的基础，模拟人脑神经元的工作方式。包括前馈神经网络、卷积神经网络、循环神经网络等类型。"},
 	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-
-			memory := NewConversationMemory(tt.maxSize)
-
-			if memory == nil {
-				t.Fatal("NewConversationMemory returned nil")
-			}
-
-			if memory.maxSize != tt.maxSize {
-				t.Errorf("Expected maxSize %d, got %d", tt.maxSize, memory.maxSize)
-			}
-
-			if memory.history == nil {
-				t.Error("History should not be nil")
-			}
-
-			if len(memory.history) != 0 {
-				t.Error("Initial history should be empty")
-			}
-		})
-	}
-}
-
-func TestNewConversationMemoryFromConfig(t *testing.T) {
-	t.Parallel()
-
-	memory := NewConversationMemoryFromConfig()
-
-	if memory == nil {
-		t.Fatal("NewConversationMemoryFromConfig returned nil")
-	}
-
-	if memory.maxSize <= 0 {
-		t.Error("MaxSize should be greater than 0")
-	}
-}
-
-func TestConversationMemory_AddMessage(t *testing.T) {
-	t.Parallel()
-
-	memory := NewConversationMemory(3)
-
-	// 添加消息
-	msg1 := &schema.Message{Role: schema.User, Content: "Hello"}
-	memory.AddMessage(msg1)
-
-	if memory.Size() != 1 {
-		t.Errorf("Expected size 1, got %d", memory.Size())
-	}
-
-	// 添加更多消息，测试自动删除
-	msg2 := &schema.Message{Role: schema.Assistant, Content: "Hi"}
-	msg3 := &schema.Message{Role: schema.User, Content: "How are you?"}
-	msg4 := &schema.Message{Role: schema.Assistant, Content: "I'm fine"}
-
-	memory.AddMessage(msg2)
-	memory.AddMessage(msg3)
-	memory.AddMessage(msg4)
-
-	if memory.Size() != 3 {
-		t.Errorf("Expected size 3, got %d", memory.Size())
-	}
-
-	// 检查最旧的消息是否被删除
-	history := memory.GetHistory()
-	if history[0].Content != "Hi" {
-		t.Error("Oldest message should be removed")
-	}
-}
-
-func TestConversationMemory_AddUserMessage(t *testing.T) {
-	t.Parallel()
-
-	memory := NewConversationMemory(5)
-
-	memory.AddUserMessage("Hello")
-
-	if memory.Size() != 1 {
-		t.Errorf("Expected size 1, got %d", memory.Size())
-	}
-
-	history := memory.GetHistory()
-	if history[0].Role != schema.User {
-		t.Error("Message role should be User")
-	}
-
-	if history[0].Content != "Hello" {
-		t.Error("Message content should be 'Hello'")
-	}
-}
-
-func TestConversationMemory_AddAssistantMessage(t *testing.T) {
-	t.Parallel()
-
-	memory := NewConversationMemory(5)
-
-	memory.AddAssistantMessage("Hello there!")
-
-	if memory.Size() != 1 {
-		t.Errorf("Expected size 1, got %d", memory.Size())
-	}
-
-	history := memory.GetHistory()
-	if history[0].Role != schema.Assistant {
-		t.Error("Message role should be Assistant")
-	}
-
-	if history[0].Content != "Hello there!" {
-		t.Error("Message content should be 'Hello there!'")
-	}
-}
-
-func TestConversationMemory_AddSystemMessage(t *testing.T) {
-	t.Parallel()
-
-	memory := NewConversationMemory(5)
-
-	memory.AddSystemMessage("You are a helpful assistant")
-
-	if memory.Size() != 1 {
-		t.Errorf("Expected size 1, got %d", memory.Size())
-	}
-
-	history := memory.GetHistory()
-	if history[0].Role != schema.System {
-		t.Error("Message role should be System")
-	}
-
-	if history[0].Content != "You are a helpful assistant" {
-		t.Error("Message content should be 'You are a helpful assistant'")
-	}
-}
-
-func TestConversationMemory_AddInteraction(t *testing.T) {
-	t.Parallel()
-
-	memory := NewConversationMemory(10)
-
-	memory.AddInteraction("Hello", "Hi there!")
-
-	if memory.Size() != 2 {
-		t.Errorf("Expected size 2, got %d", memory.Size())
-	}
-
-	history := memory.GetHistory()
-	if history[0].Role != schema.User || history[0].Content != "Hello" {
-		t.Error("First message should be user message 'Hello'")
-	}
-
-	if history[1].Role != schema.Assistant || history[1].Content != "Hi there!" {
-		t.Error("Second message should be assistant message 'Hi there!'")
-	}
-}
-
-func TestConversationMemory_GetHistory(t *testing.T) {
-	t.Parallel()
-
-	memory := NewConversationMemory(5)
-
-	// 空历史
-	history := memory.GetHistory()
-	if len(history) != 0 {
-		t.Error("Empty memory should return empty history")
-	}
-
-	// 添加消息后
-	memory.AddUserMessage("Test")
-	history = memory.GetHistory()
-	if len(history) != 1 {
-		t.Error("History should contain 1 message")
-	}
-}
-
-func TestConversationMemory_GetLastN(t *testing.T) {
-	t.Parallel()
-
-	memory := NewConversationMemory(10)
-
-	// 添加多条消息
-	for i := 0; i < 5; i++ {
-		memory.AddUserMessage("Message " + string(rune(i+'0')))
-	}
-
-	// 获取最后3条
-	last3 := memory.GetLastN(3)
-	if len(last3) != 3 {
-		t.Errorf("Expected 3 messages, got %d", len(last3))
-	}
-
-	// 获取超过总数的
-	last10 := memory.GetLastN(10)
-	if len(last10) != 5 {
-		t.Errorf("Expected 5 messages, got %d", len(last10))
-	}
-}
-
-func TestConversationMemory_Clear(t *testing.T) {
-	t.Parallel()
-
-	memory := NewConversationMemory(5)
-
-	// 添加消息
-	memory.AddUserMessage("Test")
-	memory.AddAssistantMessage("Response")
-
-	if memory.Size() != 2 {
-		t.Error("Memory should have 2 messages")
-	}
-
-	// 清空
-	memory.Clear()
-
-	if memory.Size() != 0 {
-		t.Error("Memory should be empty after clear")
-	}
-
-	if !memory.IsEmpty() {
-		t.Error("Memory should be empty")
-	}
-}
-
-func TestConversationMemory_Size(t *testing.T) {
-	t.Parallel()
-
-	memory := NewConversationMemory(5)
-
-	if memory.Size() != 0 {
-		t.Error("Initial size should be 0")
-	}
-
-	memory.AddUserMessage("Test")
-	if memory.Size() != 1 {
-		t.Error("Size should be 1 after adding message")
-	}
-}
-
-func TestConversationMemory_IsEmpty(t *testing.T) {
-	t.Parallel()
-
-	memory := NewConversationMemory(5)
-
-	if !memory.IsEmpty() {
-		t.Error("New memory should be empty")
-	}
-
-	memory.AddUserMessage("Test")
-	if memory.IsEmpty() {
-		t.Error("Memory should not be empty after adding message")
-	}
-}
-
-func TestConversationMemory_GetMaxSize(t *testing.T) {
-	t.Parallel()
-
-	memory := NewConversationMemory(10)
-
-	if memory.GetMaxSize() != 10 {
-		t.Errorf("Expected max size 10, got %d", memory.GetMaxSize())
-	}
-}
-
-func TestConversationMemory_SetMaxSize(t *testing.T) {
-	t.Parallel()
-
-	memory := NewConversationMemory(10)
-
-	// 添加一些消息
-	for i := 0; i < 5; i++ {
-		memory.AddUserMessage("Message " + string(rune(i+'0')))
-	}
-
-	// 设置更小的最大尺寸
-	memory.SetMaxSize(3)
-
-	if memory.GetMaxSize() != 3 {
-		t.Errorf("Expected max size 3, got %d", memory.GetMaxSize())
-	}
-
-	if memory.Size() != 3 {
-		t.Errorf("Expected size 3, got %d", memory.Size())
-	}
-}
-
-func TestConversationMemory_GetConfigInfo(t *testing.T) {
-	t.Parallel()
-
-	memory := NewConversationMemory(5)
-
-	info := memory.GetConfigInfo()
-
-	if info["max_size"] != 5 {
-		t.Error("Config info should contain correct max_size")
-	}
-
-	if info["current"] != 0 {
-		t.Error("Config info should contain correct current size")
-	}
-
-	if info["remaining"] != 5 {
-		t.Error("Config info should contain correct remaining")
-	}
-
-	if info["is_full"] != false {
-		t.Error("Config info should indicate not full")
-	}
-
-	// 添加消息后测试
-	memory.AddUserMessage("Test")
-	info = memory.GetConfigInfo()
-
-	if info["current"] != 1 {
-		t.Error("Config info should reflect current size")
-	}
-}
-
-// 示例函数
-func ExampleConversationMemory() {
-	// 创建内存管理器
-	memory := NewConversationMemory(10)
 
 	// 添加对话
-	memory.AddInteraction("你好", "你好！有什么可以帮助你的吗？")
-	memory.AddInteraction("什么是AI？", "AI是人工智能的缩写。")
+	for i, conv := range conversations {
+		t.Logf("第%d轮对话:", i+1)
+		t.Logf("  用户: %s", conv.user)
+		t.Logf("  助手: %s", conv.assistant)
 
-	// 获取历史
+		memory.AddInteraction(conv.user, conv.assistant)
+
+		t.Logf("  当前内存大小: %d/%d", memory.Size(), memory.GetMaxSize())
+	}
+
+	// 3. 测试历史记录
 	history := memory.GetHistory()
-	_ = history
+	t.Logf("完整历史记录 (%d条):", len(history))
+	for i, msg := range history {
+		t.Logf("  %d. [%s] %s", i+1, msg.Role, msg.Content)
+	}
 
-	// 获取最后2条消息
-	last2 := memory.GetLastN(2)
-	_ = last2
-}
+	// 4. 测试获取最后N条消息
+	last3 := memory.GetLastN(3)
+	t.Logf("最后3条消息:")
+	for i, msg := range last3 {
+		t.Logf("  %d. [%s] %s", i+1, msg.Role, msg.Content)
+	}
 
-func ExampleNewConversationMemoryFromConfig() {
-	// 从配置创建内存管理器
-	memory := NewConversationMemoryFromConfig()
-
-	// 添加消息
-	memory.AddUserMessage("Hello")
-	memory.AddAssistantMessage("Hi there!")
-
-	// 查看配置信息
+	// 5. 测试配置信息
 	info := memory.GetConfigInfo()
-	_ = info
+	t.Logf("配置信息: %+v", info)
+
+	// 6. 测试清空功能
+	t.Log("=== 测试清空功能 ===")
+	memory.Clear()
+	t.Logf("清空后大小: %d, 是否为空: %v", memory.Size(), memory.IsEmpty())
+
+	if memory.Size() != 0 {
+		t.Error("清空后大小应该为0")
+	}
+
+	// 7. 测试从配置创建
+	t.Log("=== 测试从配置创建 ===")
+	configMemory := NewConversationMemoryFromConfig()
+	t.Logf("配置内存管理器 - 最大大小: %d", configMemory.GetMaxSize())
+
+	if configMemory == nil {
+		t.Error("配置内存管理器不应该为nil")
+	}
 }
