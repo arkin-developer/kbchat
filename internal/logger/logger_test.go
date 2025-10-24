@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// 测试命令：go test -v -run TestLogger ./pkg/logger/
+// 测试命令：go test -v -run TestLogger ./internal/logger/
 func TestLogger(t *testing.T) {
 	// 测试基本日志功能
 	t.Log("=== 测试基本日志功能 ===")
