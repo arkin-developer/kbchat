@@ -13,7 +13,7 @@ type Settings struct {
 	SiliconcloudAPIBase string
 
 	LLMModel       string
-	LLMTemperature float64
+	LLMTemperature float32
 	LLMMaxTokens   int
 
 	EmbeddingProvider string
@@ -66,7 +66,7 @@ func Load() (Settings, error) {
 		SiliconcloudAPIKey:  strings.TrimSpace(v.GetString("siliconcloud_api_key")),
 		SiliconcloudAPIBase: strings.TrimSpace(v.GetString("siliconcloud_api_base")),
 		LLMModel:            strings.TrimSpace(v.GetString("llm_model")),
-		LLMTemperature:      v.GetFloat64("llm_temperature"),
+		LLMTemperature:      float32(v.GetFloat64("llm_temperature")),
 		LLMMaxTokens:        v.GetInt("llm_max_tokens"),
 		EmbeddingProvider:   strings.TrimSpace(v.GetString("embedding_provider")),
 		EmbeddingModel:      strings.TrimSpace(v.GetString("embedding_model")),

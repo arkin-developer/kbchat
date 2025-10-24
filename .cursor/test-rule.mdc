@@ -7,14 +7,15 @@ alwaysApply: true
 ## 测试组织原则
 
 ### 1. 测试文件位置
-- **单元测试**：与被测代码同目录，文件名以 `_test.go` 结尾。例如 `pkg/foo/bar.go` 的测试放在 `pkg/foo/bar_test.go`。
+- **单元测试**：与被测代码同目录，文件名以 `_test.go` 结尾。例如 `internal/config/config.go` 的测试放在 `internal/config/config_test.go`。
 - **集成/端到端测试**：可放在 `test/` 顶层目录或 `internal/<pkg>/integration/`，统一使用 build tags 隔离。
-- **示例代码**：`ExampleXxx` 函数写在 `_test.go` 文件中，作为文档化示例与可执行校验。
+- **禁止创建示例文件**：不要创建 `example_usage.go`、`demo.go` 等示例文件，所有示例代码应放在 `_test.go` 文件中。
 
 ### 2. 命名规范
 - 测试函数：`func TestXxx(t *testing.T)` 使用驼峰，场景粒度清晰；使用 `t.Run("case name", ...)` 组织子用例。
 - 基准测试：`func BenchmarkXxx(b *testing.B)`。
 - 示例：`func ExampleXxx()`，必要时添加 `// Output:` 块进行输出断言。
+- **禁止创建独立的示例文件**：所有示例代码必须写在 `_test.go` 文件中。
 
 ## 测试编写规范
 
@@ -133,6 +134,44 @@ go test ./... -race
 go test -tags=integration ./test/... -v
 ```
 
+## 文件创建规范
+
+### 1. 禁止创建的文件类型
+- **禁止创建示例文件**：不要创建 `example_usage.go`、`demo.go`、`sample.go`、`usage.go` 等示例文件
+- **禁止创建独立的示例代码**：所有示例代码必须写在 `_test.go` 文件中
+- **禁止创建 README 文件**：除非明确要求，不要创建 `README.md`、`USAGE.md` 等文档文件
+
+### 2. 正确的示例代码组织
+```go
+// 在 config_test.go 中
+func TestConfigLoad(t *testing.T) {
+    // 测试代码
+}
+
+func ExampleConfigLoad() {
+    // 示例代码
+    cfg, err := Load()
+    if err != nil {
+        log.Fatal(err)
+    }
+    fmt.Printf("Config loaded: %+v\n", cfg)
+    // Output: Config loaded: {...}
+}
+```
+
+### 3. 测试文件结构
+```
+internal/
+  config/
+    config.go
+    config_test.go        # 包含测试和示例
+  llms/
+    qallm.go
+    qallm_test.go         # 包含测试和示例
+    memory_manager.go
+    memory_manager_test.go # 包含测试和示例
+```
+
 ## 注意事项
 
 1. 测试必须可重复、可并行，不依赖执行顺序。
@@ -140,3 +179,4 @@ go test -tags=integration ./test/... -v
 3. 避免使用全局可变状态；如需，确保隔离与清理。
 4. 测试名称与失败信息应清晰表达预期与实际差异。
 5. 长时间用例必须设置超时，避免 CI 阻塞。
+6. **严格禁止创建独立的示例文件**：所有示例代码必须写在对应的 `_test.go` 文件中。

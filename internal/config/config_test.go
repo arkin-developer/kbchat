@@ -29,14 +29,6 @@ func TestLoad_FromEnv(t *testing.T) {
 		t.Fatalf("Load() error = %v", err)
 	}
 
-	t.Logf("SILICONCLOUD_API_KEY=%s", got.SiliconcloudAPIKey)
-	t.Logf("SILICONCLOUD_API_BASE=%s", got.SiliconcloudAPIBase)
-	t.Logf("LLM: model=%s temp=%.2f maxTokens=%d", got.LLMModel, got.LLMTemperature, got.LLMMaxTokens)
-	t.Logf("EMBEDDING: provider=%s model=%s", got.EmbeddingProvider, got.EmbeddingModel)
-	t.Logf("CHUNK: size=%d overlap=%d", got.ChunkSize, got.ChunkOverlap)
-	t.Logf("SEARCH_K=%d MEMORY_WINDOW_SIZE=%d", got.SearchK, got.MemoryWindowSize)
-	t.Logf("APP: env=%s log=%s", got.AppEnv, got.LogLevel)
-
 	if got.SiliconcloudAPIKey != "test-key" {
 		t.Fatalf("SiliconcloudAPIKey want %q, got %q", "test-key", got.SiliconcloudAPIKey)
 	}
