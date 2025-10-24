@@ -13,10 +13,9 @@ import (
 
 // Qallm 知识库问答助手大模型
 type Qallm struct {
-	ChatModel      *openai.ChatModel
-	SystemPrompt   string
-	PromptTemplate *PromptTemplate
-	Memory         *ConversationMemory
+	ChatModel    *openai.ChatModel
+	SystemPrompt string
+	Memory       *ConversationMemory
 }
 
 // GenerateResult 生成结果
@@ -32,11 +31,26 @@ type SourceInfo struct {
 	Metadata map[string]interface{} `json:"metadata"`
 }
 
+// ContextDoc 知识库文档结构
+type ContextDoc struct {
+	PageContent string                 `json:"page_content"`
+	Metadata    map[string]interface{} `json:"metadata"`
+}
+
+// ReaderResult Reader 模型结果
+type ReaderResult struct {
+	Fragments []Fragment `json:"fragments"`
+}
+
+// Fragment Reader 模型片段
+type Fragment struct {
+	Content string `json:"content"`
+}
+
 // 构造函数
 func NewQallm() *Qallm {
 	qallm := &Qallm{}
 	qallm.SystemPrompt = qallm.GetSystemPrompt()
-	qallm.PromptTemplate = NewPromptTemplate()
 	qallm.Memory = NewConversationMemoryFromConfig() // 从配置读取最大保存条数
 
 	cfg := config.App
