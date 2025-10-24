@@ -2,6 +2,8 @@ package llms
 
 import (
 	"context"
+	"fmt"
+	"strings"
 
 	"github.com/cloudwego/eino/components/prompt"
 	"github.com/cloudwego/eino/schema"
@@ -47,7 +49,7 @@ func (pt *PromptTemplate) FormatWithHistory(ctx context.Context, contextText, qu
 		// 插入历史对话
 		schema.MessagesPlaceholder("history", false),
 
-		// 用户消息模板
+		// 用户消息模板 - 对应 Python 的 user_prompt
 		schema.UserMessage("上下文信息：{context_text}\n用户问题：{query}"),
 	)
 
@@ -68,4 +70,73 @@ func (pt *PromptTemplate) FormatSimple(ctx context.Context, query string) ([]*sc
 	}
 
 	return pt.template.Format(ctx, variables)
+}
+
+// FormatContextDocs 格式化知识库文档上下文（对应 Python 的 context_docs 处理）
+func (pt *PromptTemplate) FormatContextDocs(ctx context.Context, contextDocs []ContextDoc, query string, history []*schema.Message) ([]*schema.Message, error) {
+	// 构建上下文文本，对应 Python 的 context_text 构建逻辑
+	contextText := pt.buildContextText(contextDocs)
+
+	// 使用带历史的格式化
+	return pt.FormatWithHistory(ctx, contextText, query, history)
+}
+
+// buildContextText 构建上下文文本（对应 Python 的 context_text 构建）
+func (pt *PromptTemplate) buildContextText(contextDocs []ContextDoc) string {
+	if len(contextDocs) == 0 {
+		return ""
+	}
+
+	// 对应 Python 的: context_text = "\n\n".join([f"{i+1}. {doc.page_content}" for i, doc in enumerate(context_docs)])
+	var parts []string
+	for i, doc := range contextDocs {
+		parts = append(parts, fmt.Sprintf("%d. %s", i+1, doc.PageContent))
+	}
+
+	return strings.Join(parts, "\n\n")
+}
+
+// ContextDoc 知识库文档结构（对应 Python 的 doc 对象）
+type ContextDoc struct {
+	PageContent string                 `json:"page_content"`
+	Metadata    map[string]interface{} `json:"metadata"`
+}
+
+// FormatWithReaderResult 带 Reader 结果的格式化（对应 Python 的 reader_result 处理）
+func (pt *PromptTemplate) FormatWithReaderResult(ctx context.Context, contextDocs []ContextDoc, readerResult *ReaderResult, query string, history []*schema.Message) ([]*schema.Message, error) {
+	var contextText string
+
+	if readerResult != nil && len(readerResult.Fragments) > 0 {
+		// 如果 reader 模型查询到了资料，则将资料合并向量数据库查询到的信息一起加入到上下文信息中
+		// 对应 Python 的复杂逻辑
+		var parts []string
+
+		// 添加 reader 结果
+		for i, fragment := range readerResult.Fragments {
+			parts = append(parts, fmt.Sprintf("%d. %s", i+1, fragment.Content))
+		}
+
+		// 添加向量数据库结果
+		for i, doc := range contextDocs {
+			parts = append(parts, fmt.Sprintf("%d. %s", len(readerResult.Fragments)+i+1, doc.PageContent))
+		}
+
+		contextText = strings.Join(parts, "\n\n")
+	} else {
+		// 只有向量数据库结果
+		contextText = pt.buildContextText(contextDocs)
+	}
+
+	// 使用带历史的格式化
+	return pt.FormatWithHistory(ctx, contextText, query, history)
+}
+
+// ReaderResult Reader 模型结果（对应 Python 的 ReaderResult）
+type ReaderResult struct {
+	Fragments []Fragment `json:"fragments"`
+}
+
+// Fragment Reader 模型片段（对应 Python 的 fragment）
+type Fragment struct {
+	Content string `json:"content"`
 }

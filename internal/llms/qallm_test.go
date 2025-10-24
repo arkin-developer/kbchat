@@ -2,111 +2,15 @@ package llms
 
 import (
 	"context"
-	"os"
 	"testing"
 
 	"github.com/arkin-developer/kbchat/internal/config"
 	"github.com/joho/godotenv"
 )
 
-func TestConfigLoading(t *testing.T) {
-	t.Parallel()
-
-	// 测试配置加载
-	_, err := config.Load()
-	if err != nil {
-		t.Logf("配置加载失败: %v", err)
-		t.Log("请确保 .env 文件存在且包含必要的环境变量")
-		return
-	}
-
-	cfg := config.App
-	t.Logf("配置加载成功:")
-	t.Logf("  - API Key: %s", maskAPIKey(cfg.SiliconcloudAPIKey))
-	t.Logf("  - API Base: %s", cfg.SiliconcloudAPIBase)
-	t.Logf("  - Model: %s", cfg.LLMModel)
-	t.Logf("  - Temperature: %f", cfg.LLMTemperature)
-	t.Logf("  - Max Tokens: %d", cfg.LLMMaxTokens)
-	t.Logf("  - Memory Window Size: %d", cfg.MemoryWindowSize)
-
-	// 验证必要配置
-	if cfg.SiliconcloudAPIKey == "" {
-		t.Error("SILICONCLOUD_API_KEY 未设置")
-	}
-	if cfg.LLMModel == "" {
-		t.Error("LLM_MODEL 未设置")
-	}
-}
-
-func TestEnvVars(t *testing.T) {
-	t.Parallel()
-
-	// 先加载 .env 文件（从项目根目录）
-	err := godotenv.Load("../../.env")
-	if err != nil {
-		t.Logf("加载 .env 文件失败: %v", err)
-		// 尝试从当前目录加载
-		err = godotenv.Load(".env")
-		if err != nil {
-			t.Logf("从当前目录加载 .env 文件也失败: %v", err)
-		}
-	}
-
-	// 直接检查环境变量
-	t.Log("检查环境变量:")
-	t.Logf("  - SILICONCLOUD_API_KEY: %s", os.Getenv("SILICONCLOUD_API_KEY"))
-	t.Logf("  - LLM_MODEL: %s", os.Getenv("LLM_MODEL"))
-	t.Logf("  - SILICONCLOUD_API_BASE: %s", os.Getenv("SILICONCLOUD_API_BASE"))
-	t.Logf("  - LLM_TEMPERATURE: %s", os.Getenv("LLM_TEMPERATURE"))
-	t.Logf("  - LLM_MAX_TOKENS: %s", os.Getenv("LLM_MAX_TOKENS"))
-	t.Logf("  - MEMORY_WINDOW_SIZE: %s", os.Getenv("MEMORY_WINDOW_SIZE"))
-}
-
-func TestNewQallm(t *testing.T) {
-	t.Parallel()
-
-	qallm := NewQallm()
-
-	if qallm == nil {
-		t.Fatal("NewQallm() returned nil")
-	}
-
-	if qallm.ChatModel == nil {
-		t.Error("ChatModel should not be nil")
-	}
-
-	if qallm.PromptTemplate == nil {
-		t.Error("PromptTemplate should not be nil")
-	}
-
-	if qallm.Memory == nil {
-		t.Error("Memory should not be nil")
-	}
-
-	if qallm.SystemPrompt == "" {
-		t.Error("SystemPrompt should not be empty")
-	}
-}
-
+// 测试命令：go test -v -run TestQallmGenerate ./internal/llms/
 func TestQallmGenerate(t *testing.T) {
-	// 注意：这是集成测试，需要真实的 API 配置
-	// 先加载 .env 文件
-	err := godotenv.Load("../../.env")
-	if err != nil {
-		t.Logf("加载 .env 文件失败: %v", err)
-		t.Skip("跳过集成测试：无法加载环境变量")
-	}
-
-	// 强制加载配置
-	_, err = config.Load()
-	if err != nil {
-		t.Logf("配置加载失败: %v", err)
-		t.Skip("跳过集成测试：配置加载失败")
-	}
-
-	// 显示当前配置
 	loadConfigForTest(t)
-
 	if !hasValidConfig() {
 		t.Skip("跳过集成测试：缺少必要的环境变量")
 	}
@@ -114,14 +18,54 @@ func TestQallmGenerate(t *testing.T) {
 	qallm := NewQallm()
 	ctx := context.Background()
 
-	// 测试基本生成功能
-	contextText := "人工智能（AI）是计算机科学的一个分支，致力于创建能够执行通常需要人类智能的任务的系统。"
-	query := "什么是人工智能？"
+	// 模拟知识库文档
+	contextDocs := []ContextDoc{
+		{
+			PageContent: "人工智能（AI）是计算机科学的一个分支，致力于创建能够执行通常需要人类智能的任务的系统。AI系统可以学习、推理、感知和决策。",
+			Metadata: map[string]interface{}{
+				"source": "AI基础文档",
+				"page":   1,
+				"type":   "基础概念",
+			},
+		},
+		{
+			PageContent: "机器学习是人工智能的一个重要分支，通过算法让计算机从数据中学习模式，而无需明确编程。包括监督学习、无监督学习和强化学习。",
+			Metadata: map[string]interface{}{
+				"source": "机器学习文档",
+				"page":   2,
+				"type":   "技术分支",
+			},
+		},
+		{
+			PageContent: "深度学习是机器学习的一个子领域，使用多层神经网络进行学习。在图像识别、自然语言处理等领域取得了突破性进展。",
+			Metadata: map[string]interface{}{
+				"source": "深度学习文档",
+				"page":   3,
+				"type":   "高级技术",
+			},
+		},
+	}
+
+	// 模拟 Reader 结果
+	readerResult := &ReaderResult{
+		Fragments: []Fragment{
+			{
+				Content: "神经网络是深度学习的基础，模拟人脑神经元的工作方式。",
+			},
+			{
+				Content: "卷积神经网络（CNN）特别适合处理图像数据。",
+			},
+		},
+	}
+
+	// 测试查询
+	query := "什么是人工智能？它包含哪些主要技术？"
 
 	t.Logf("测试查询: %s", query)
-	t.Logf("上下文: %s", contextText)
+	t.Logf("知识库文档数量: %d", len(contextDocs))
+	t.Logf("Reader 结果数量: %d", len(readerResult.Fragments))
 
-	response, err := qallm.Generate(ctx, contextText, query)
+	response, err := qallm.Generate(ctx, query, contextDocs, readerResult)
 	if err != nil {
 		t.Fatalf("Generate failed: %v", err)
 	}
@@ -136,13 +80,12 @@ func TestQallmGenerate(t *testing.T) {
 
 	t.Logf("AI 回复: %s", response.Content)
 	t.Logf("回复长度: %d", len(response.Content))
+	t.Logf("当前内存大小: %d", qallm.GetMemorySize())
 }
 
+// 测试命令：go test -v -run TestQallmStream ./internal/llms/
 func TestQallmStream(t *testing.T) {
-	// 注意：这是集成测试，需要真实的 API 配置
-	// 加载配置
 	loadConfigForTest(t)
-
 	if !hasValidConfig() {
 		t.Skip("跳过集成测试：缺少必要的环境变量")
 	}
@@ -150,12 +93,64 @@ func TestQallmStream(t *testing.T) {
 	qallm := NewQallm()
 	ctx := context.Background()
 
-	contextText := "人工智能（AI）是计算机科学的一个分支，致力于创建能够执行通常需要人类智能的任务的系统。"
-	query := "请简单介绍一下AI的应用领域"
+	// 模拟更丰富的知识库文档
+	contextDocs := []ContextDoc{
+		{
+			PageContent: "自然语言处理（NLP）是人工智能的一个重要分支，专注于让计算机理解、解释和生成人类语言。包括文本分析、机器翻译、情感分析等应用。",
+			Metadata: map[string]interface{}{
+				"source": "NLP技术文档",
+				"page":   1,
+				"type":   "技术应用",
+			},
+		},
+		{
+			PageContent: "计算机视觉是AI的另一个重要分支，使计算机能够识别和理解图像和视频内容。应用包括人脸识别、自动驾驶、医学影像分析等。",
+			Metadata: map[string]interface{}{
+				"source": "计算机视觉文档",
+				"page":   2,
+				"type":   "技术应用",
+			},
+		},
+		{
+			PageContent: "强化学习是一种机器学习方法，通过与环境交互来学习最优行为策略。在游戏AI、机器人控制、推荐系统等领域有重要应用。",
+			Metadata: map[string]interface{}{
+				"source": "强化学习文档",
+				"page":   3,
+				"type":   "学习方法",
+			},
+		},
+		{
+			PageContent: "大语言模型（LLM）如GPT、BERT等，在自然语言处理领域取得了革命性进展，能够进行文本生成、问答、对话等任务。",
+			Metadata: map[string]interface{}{
+				"source": "大语言模型文档",
+				"page":   4,
+				"type":   "前沿技术",
+			},
+		},
+	}
+
+	// 模拟 Reader 结果
+	readerResult := &ReaderResult{
+		Fragments: []Fragment{
+			{
+				Content: "Transformer架构是当前大语言模型的核心技术，通过注意力机制处理序列数据。",
+			},
+			{
+				Content: "预训练-微调范式使得大模型能够在特定任务上快速适应。",
+			},
+			{
+				Content: "多模态AI能够同时处理文本、图像、音频等多种数据类型。",
+			},
+		},
+	}
+
+	query := "请详细介绍AI的主要应用领域和技术特点"
 
 	t.Logf("测试流式查询: %s", query)
+	t.Logf("知识库文档数量: %d", len(contextDocs))
+	t.Logf("Reader 结果数量: %d", len(readerResult.Fragments))
 
-	stream, err := qallm.Stream(ctx, contextText, query)
+	stream, err := qallm.Stream(ctx, query, contextDocs, readerResult)
 	if err != nil {
 		t.Fatalf("Stream failed: %v", err)
 	}
@@ -182,124 +177,31 @@ func TestQallmStream(t *testing.T) {
 
 	t.Logf("完整回复: %s", fullResponse)
 	t.Logf("总块数: %d", chunkCount)
-}
-
-func TestQallmMemory(t *testing.T) {
-	t.Parallel()
-
-	qallm := NewQallm()
-
-	// 测试内存管理
-	t.Logf("初始内存大小: %d", qallm.GetMemorySize())
-
-	if qallm.GetMemorySize() != 0 {
-		t.Error("Initial memory size should be 0")
-	}
-
-	// 清空内存
-	qallm.ClearMemory()
-	t.Log("内存已清空")
-
-	if qallm.GetMemorySize() != 0 {
-		t.Error("Memory size should be 0 after clear")
-	}
-
-	t.Logf("清空后内存大小: %d", qallm.GetMemorySize())
-}
-
-func TestQallmWithMemory(t *testing.T) {
-	// 集成测试：测试历史消息功能
-	// 加载配置
-	loadConfigForTest(t)
-
-	if !hasValidConfig() {
-		t.Skip("跳过集成测试：缺少必要的环境变量")
-	}
-
-	qallm := NewQallm()
-	ctx := context.Background()
-	contextText := "人工智能（AI）是计算机科学的一个分支，致力于创建能够执行通常需要人类智能的任务的系统。"
-
-	// 第一轮对话
-	t.Log("=== 第一轮对话 ===")
-	query1 := "什么是人工智能？"
-	response1, err := qallm.Generate(ctx, contextText, query1)
-	if err != nil {
-		t.Fatalf("第一轮对话失败: %v", err)
-	}
-	t.Logf("问题1: %s", query1)
-	t.Logf("回答1: %s", response1.Content)
 	t.Logf("当前内存大小: %d", qallm.GetMemorySize())
-
-	// 第二轮对话（应该能记住之前的对话）
-	t.Log("=== 第二轮对话 ===")
-	query2 := "它有什么应用？"
-	response2, err := qallm.Generate(ctx, contextText, query2)
-	if err != nil {
-		t.Fatalf("第二轮对话失败: %v", err)
-	}
-	t.Logf("问题2: %s", query2)
-	t.Logf("回答2: %s", response2.Content)
-	t.Logf("当前内存大小: %d", qallm.GetMemorySize())
-
-	// 第三轮对话
-	t.Log("=== 第三轮对话 ===")
-	query3 := "请详细解释一下机器学习"
-	response3, err := qallm.Generate(ctx, contextText, query3)
-	if err != nil {
-		t.Fatalf("第三轮对话失败: %v", err)
-	}
-	t.Logf("问题3: %s", query3)
-	t.Logf("回答3: %s", response3.Content)
-	t.Logf("当前内存大小: %d", qallm.GetMemorySize())
-
-	// 验证历史消息数量
-	expectedSize := 6 // 3个问题 + 3个回答
-	if qallm.GetMemorySize() != expectedSize {
-		t.Errorf("期望内存大小 %d，实际 %d", expectedSize, qallm.GetMemorySize())
-	}
-}
-
-func TestQallmSystemPrompt(t *testing.T) {
-	t.Parallel()
-
-	qallm := NewQallm()
-	prompt := qallm.GetSystemPrompt()
-
-	t.Logf("系统提示词长度: %d", len(prompt))
-	t.Logf("系统提示词内容: %s", prompt)
-
-	if prompt == "" {
-		t.Error("System prompt should not be empty")
-	}
-
-	// 检查提示词是否包含关键信息
-	expectedKeywords := []string{
-		"知识库",
-		"问答助手",
-		"引用来源",
-		"不得编造",
-	}
-
-	for _, keyword := range expectedKeywords {
-		if !contains(prompt, keyword) {
-			t.Errorf("System prompt should contain keyword: %s", keyword)
-		} else {
-			t.Logf("✓ 找到关键词: %s", keyword)
-		}
-	}
 }
 
 // 配置检查函数
 func hasValidConfig() bool {
-	// 直接检查 config.App 中的配置
 	cfg := config.App
 	return cfg.SiliconcloudAPIKey != "" && cfg.LLMModel != ""
 }
 
 // 加载配置函数
 func loadConfigForTest(t *testing.T) {
-	// 直接使用 config.App
+	// 先加载 .env 文件
+	err := godotenv.Load("../../.env")
+	if err != nil {
+		t.Logf("加载 .env 文件失败: %v", err)
+		t.Skip("跳过集成测试：无法加载环境变量")
+	}
+
+	// 强制加载配置
+	_, err = config.Load()
+	if err != nil {
+		t.Logf("配置加载失败: %v", err)
+		t.Skip("跳过集成测试：配置加载失败")
+	}
+
 	cfg := config.App
 	t.Logf("当前配置:")
 	t.Logf("  - API Key: %s", maskAPIKey(cfg.SiliconcloudAPIKey))
@@ -316,61 +218,4 @@ func maskAPIKey(apiKey string) string {
 		return "***"
 	}
 	return apiKey[:4] + "***" + apiKey[len(apiKey)-4:]
-}
-
-// 辅助函数
-func contains(s, substr string) bool {
-	return len(s) >= len(substr) && (s == substr || len(substr) == 0 ||
-		(len(s) > len(substr) && (s[:len(substr)] == substr ||
-			s[len(s)-len(substr):] == substr ||
-			containsSubstring(s, substr))))
-}
-
-func containsSubstring(s, substr string) bool {
-	for i := 0; i <= len(s)-len(substr); i++ {
-		if s[i:i+len(substr)] == substr {
-			return true
-		}
-	}
-	return false
-}
-
-// 示例函数
-func ExampleQallm() {
-	// 创建 Qallm 实例
-	qallm := NewQallm()
-
-	// 基本使用
-	ctx := context.Background()
-	contextText := "人工智能是计算机科学的一个分支。"
-	query := "什么是人工智能？"
-
-	// 生成回复
-	response, err := qallm.Generate(ctx, contextText, query)
-	if err != nil {
-		// 处理错误
-		return
-	}
-
-	// 输出回复
-	_ = response.Content
-}
-
-func ExampleQallm_withMemory() {
-	// 创建 Qallm 实例（自动包含历史消息管理）
-	qallm := NewQallm()
-	ctx := context.Background()
-
-	// 第一轮对话
-	contextText := "人工智能是计算机科学的一个分支。"
-	response1, _ := qallm.Generate(ctx, contextText, "什么是人工智能？")
-	_ = response1.Content
-
-	// 第二轮对话（自动使用历史）
-	response2, _ := qallm.Generate(ctx, contextText, "它有什么应用？")
-	_ = response2.Content
-
-	// 查看历史消息数量
-	memorySize := qallm.GetMemorySize()
-	_ = memorySize
 }

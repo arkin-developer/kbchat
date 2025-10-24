@@ -48,22 +48,34 @@ func TestAdd(t *testing.T) {
 - 在独立、无共享状态的用例中调用 `t.Parallel()`，提升执行速度。
 - 避免并发下共享可变全局状态；必要时使用隔离或互斥。
 
-### 3. 临时资源
+### 3. 测试函数注释规范
+- **每个测试函数上方必须添加运行命令注释**：使用 `// 测试命令：go test -run TestXxx ./path/to/package/` 格式
+- **命令必须指向包目录**：确保包含所有依赖，避免编译错误
+- **实现函数级测试颗粒度**：支持单独运行特定测试函数
+- **示例**：
+```go
+// 测试命令：go test -run TestQallmGenerate ./internal/llms/
+func TestQallmGenerate(t *testing.T) {
+    // 测试代码
+}
+```
+
+### 4. 临时资源
 - 使用 `t.TempDir()` 管理临时目录与文件，测试结束自动清理。
 - 网络/端口：优先随机端口，避免固定端口冲突。
 
-### 4. 上下文与超时
+### 5. 上下文与超时
 - 为需要超时控制的逻辑传入 `context.Context`；在测试中使用 `context.WithTimeout`，避免悬挂。
 
-### 5. 断言与错误
+### 6. 断言与错误
 - 标准库：使用 `t.Fatalf/t.Errorf/t.Require` 风格（无 `t.Require`，语义用 `t.Fatalf` 代替）。
 - 第三方（可选）：`testify/assert` 或 `google/go-cmp/cmp` 用于更友好的断言与差异输出。
 
-### 6. Mock/Stub
+### 7. Mock/Stub
 - 接口优先，便于替换实现；可使用 `gomock`/`testify/mock` 生成或手写最小 stub。
 - 外部依赖（HTTP/DB/FS）尽量通过接口抽象，单元测试使用假实现；集成测试再接入真实服务。
 
-### 7. Golden Files（可选）
+### 8. Golden Files（可选）
 - 对稳定输出（JSON/文本）使用 golden 文件。新增或更新时需审阅差异，避免无审查更新。
 
 ## 集成测试与构建标签
