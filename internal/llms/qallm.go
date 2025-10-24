@@ -51,7 +51,7 @@ type Fragment struct {
 // 构造函数
 func NewQallm() *Qallm {
 	logger.Info("初始化Qallm实例")
-	
+
 	qallm := &Qallm{}
 	qallm.SystemPrompt = qallm.GetSystemPrompt()
 	qallm.Memory = NewConversationMemoryFromConfig() // 从配置读取最大保存条数
@@ -60,7 +60,7 @@ func NewQallm() *Qallm {
 	maxTokens := cfg.LLMMaxTokens
 	temperature := cfg.LLMTemperature
 
-	logger.Info("创建ChatModel", 
+	logger.Info("创建ChatModel",
 		"model", cfg.LLMModel,
 		"max_tokens", maxTokens,
 		"temperature", temperature,
@@ -79,7 +79,7 @@ func NewQallm() *Qallm {
 		panic(err)
 	}
 	qallm.ChatModel = chatModel
-	
+
 	logger.Info("Qallm实例初始化完成", "memory_size", qallm.Memory.GetMaxSize())
 	return qallm
 }
@@ -98,7 +98,7 @@ func (q *Qallm) GetSystemPrompt() string {
 
 // Generate 生成回复
 func (q *Qallm) Generate(ctx context.Context, query string, contextDocs []ContextDoc, readerResult *ReaderResult) (*schema.Message, error) {
-	logger.Info("开始生成回复", 
+	logger.Info("开始生成回复",
 		"query_length", len(query),
 		"context_docs_count", len(contextDocs),
 		"reader_fragments_count", func() int {
@@ -120,18 +120,18 @@ func (q *Qallm) Generate(ctx context.Context, query string, contextDocs []Contex
 	}
 
 	q.Memory.AddAssistantMessage(response.Content)
-	
-	logger.Info("回复生成完成", 
+
+	logger.Info("回复生成完成",
 		"response_length", len(response.Content),
 		"memory_size", q.Memory.Size(),
 	)
-	
+
 	return response, nil
 }
 
 // Stream 流式生成回复
 func (q *Qallm) Stream(ctx context.Context, query string, contextDocs []ContextDoc, readerResult *ReaderResult) (*schema.StreamReader[*schema.Message], error) {
-	logger.Info("开始流式生成回复", 
+	logger.Info("开始流式生成回复",
 		"query_length", len(query),
 		"context_docs_count", len(contextDocs),
 		"reader_fragments_count", func() int {
