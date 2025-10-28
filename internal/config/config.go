@@ -26,6 +26,8 @@ type Settings struct {
 
 	MemoryWindowSize int
 
+	UploadTempPath string
+
 	AppEnv   string
 	LogLevel string
 }
@@ -58,6 +60,7 @@ func Load() (Settings, error) {
 		"chunk_overlap",
 		"search_k",
 		"memory_window_size",
+		"upload_temp_path",
 		"app_env",
 		"log_level",
 	)
@@ -74,6 +77,7 @@ func Load() (Settings, error) {
 		ChunkOverlap:        v.GetInt("chunk_overlap"),
 		SearchK:             v.GetInt("search_k"),
 		MemoryWindowSize:    v.GetInt("memory_window_size"),
+		UploadTempPath:      strings.TrimSpace(v.GetString("upload_temp_path")),
 		AppEnv:              strings.TrimSpace(v.GetString("app_env")),
 		LogLevel:            strings.TrimSpace(v.GetString("log_level")),
 	}
