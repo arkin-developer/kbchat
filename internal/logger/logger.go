@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/arkin-developer/kbchat/internal/config"
@@ -14,7 +15,34 @@ import (
 var (
 	// 全局日志器实例
 	Log *slog.Logger
+	// 项目根目录缓存
+	projectRoot string
 )
+
+// findProjectRoot 查找项目根目录（包含 go.mod 的目录）
+func findProjectRoot() string {
+	if projectRoot != "" {
+		return projectRoot
+	}
+
+	// 从当前目录开始向上查找
+	dir, _ := os.Getwd()
+	for {
+		if _, err := os.Stat(filepath.Join(dir, "go.mod")); err == nil {
+			projectRoot = dir
+			return projectRoot
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			break
+		}
+		dir = parent
+	}
+
+	// 如果找不到，使用当前目录
+	projectRoot = "."
+	return projectRoot
+}
 
 // 初始化全局日志器
 func init() {
@@ -29,7 +57,7 @@ func SetupLogger(level string) {
 	// 创建控制台处理器
 	consoleHandler := slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{
 		Level:     logLevel,
-		AddSource: true,
+		AddSource: false,
 		ReplaceAttr: func(groups []string, a slog.Attr) slog.Attr {
 			// 自定义属性格式
 			if a.Key == slog.TimeKey {
@@ -102,6 +130,42 @@ func createFileHandler(level slog.Level) slog.Handler {
 	return slog.NewJSONHandler(file, &slog.HandlerOptions{
 		Level:     level,
 		AddSource: true,
+		ReplaceAttr: func(groups []string, a slog.Attr) slog.Attr {
+			// 自定义属性格式
+			if a.Key == slog.TimeKey {
+				return slog.String("time", a.Value.Time().Format("2006-01-02T15:04:05.000Z07:00"))
+			}
+			if a.Key == slog.LevelKey {
+				return slog.String("level", a.Value.String())
+			}
+			// 处理 source 字段，将绝对路径转换为相对路径
+			if a.Key == slog.SourceKey {
+				if source, ok := a.Value.Any().(*slog.Source); ok {
+					// 获取相对路径，使用项目根目录
+					root := findProjectRoot()
+					relPath, err := filepath.Rel(root, source.File)
+					if err != nil {
+						relPath = source.File
+					} else {
+						// 确保路径以 / 开头
+						if !filepath.IsAbs(relPath) && !strings.HasPrefix(relPath, "/") {
+							relPath = "/" + relPath
+						}
+					}
+					// 简化函数名，去掉包路径前缀
+					funcName := source.Function
+					if lastSlash := filepath.Base(funcName); lastSlash != "" {
+						funcName = lastSlash
+					}
+					return slog.Group("source",
+						slog.String("function", funcName),
+						slog.String("file", relPath),
+						slog.Int("line", source.Line),
+					)
+				}
+			}
+			return a
+		},
 	})
 }
 
