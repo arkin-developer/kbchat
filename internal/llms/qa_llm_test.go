@@ -48,7 +48,7 @@ func TestQallmGenerate(t *testing.T) {
 
 	// 模拟 Reader 结果
 	readerResult := &ReaderResult{
-		Fragments: []Fragment{
+		Fragments: []DocumentFragment{
 			{
 				Content: "神经网络是深度学习的基础，模拟人脑神经元的工作方式。",
 			},
@@ -131,15 +131,24 @@ func TestQallmStream(t *testing.T) {
 
 	// 模拟 Reader 结果
 	readerResult := &ReaderResult{
-		Fragments: []Fragment{
+		Fragments: []DocumentFragment{
 			{
-				Content: "Transformer架构是当前大语言模型的核心技术，通过注意力机制处理序列数据。",
+				FilePath:  "transformer.txt",
+				Content:   "Transformer架构是当前大语言模型的核心技术，通过注意力机制处理序列数据。",
+				StartLine: 1,
+				EndLine:   10,
 			},
 			{
-				Content: "预训练-微调范式使得大模型能够在特定任务上快速适应。",
+				FilePath:  "pretrained-finetuning.txt",
+				Content:   "预训练-微调范式使得大模型能够在特定任务上快速适应。",
+				StartLine: 11,
+				EndLine:   20,
 			},
 			{
-				Content: "多模态AI能够同时处理文本、图像、音频等多种数据类型。",
+				FilePath:  "multimodal-ai.txt",
+				Content:   "多模态AI能够同时处理文本、图像、音频等多种数据类型。",
+				StartLine: 21,
+				EndLine:   30,
 			},
 		},
 	}

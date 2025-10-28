@@ -22,7 +22,6 @@ type FinishedLLM struct {
 	ChatModel    *openai.ChatModel
 	SystemPrompt string
 	UserPrompt   string
-	Memory       *ConversationMemory
 	Chain        *compose.Chain[map[string]any, *FinishedState]
 }
 

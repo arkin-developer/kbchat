@@ -38,16 +38,6 @@ type ContextDoc struct {
 	Metadata    map[string]interface{} `json:"metadata"`
 }
 
-// ReaderResult Reader 模型结果
-type ReaderResult struct {
-	Fragments []Fragment `json:"fragments"`
-}
-
-// Fragment Reader 模型片段
-type Fragment struct {
-	Content string `json:"content"`
-}
-
 // 构造函数
 func NewQallm() *Qallm {
 	logger.Info("初始化Qallm实例")
