@@ -182,3 +182,54 @@ func TestToolsInterface(t *testing.T) {
 		t.Logf("工具名称: %s, 描述: %s", info.Name, info.Desc)
 	}
 }
+
+// 测试命令：go test -v -run TestStoreFragmentsFunc ./internal/agent/
+func TestStoreFragmentsFunc(t *testing.T) {
+	sf := &StoreFragmentsFunc{}
+
+	// 使用临时目录，避免在仓库中生成本地文件
+	dir := t.TempDir()
+	// 确保工具读取的基准路径与我们一致
+	config.App.UploadTempPath = dir
+
+	// 在临时上传目录创建测试文件
+	fileName := "store_frag_test.txt"
+	filePath := filepath.Join(dir, fileName)
+	content := "line1\nline2\nline3\nline4\nline5\n"
+	if err := os.WriteFile(filePath, []byte(content), 0644); err != nil {
+		t.Fatalf("写入测试文件失败: %v", err)
+	}
+
+	// 组装请求：读取第2-4行
+	req := &StoreFragmentsRequest{
+		Fragments: []FragmentMetadata{{
+			FileName:  fileName,
+			StartLine: 2,
+			EndLine:   4,
+		}},
+	}
+	args, _ := json.Marshal(req)
+
+	// 执行
+	out, err := sf.InvokableRun(context.Background(), string(args))
+	if err != nil {
+		t.Fatalf("执行 StoreFragmentsFunc 失败: %v", err)
+	}
+	t.Logf("返回: %s", out)
+
+	// 校验内部收集到的片段
+	if len(sf.Fragments) != 1 {
+		t.Fatalf("期望 1 个片段，实际 %d", len(sf.Fragments))
+	}
+	frag := sf.Fragments[0]
+	if frag.FileName != fileName {
+		t.Errorf("文件名不匹配: %s", frag.FileName)
+	}
+	if frag.StartLine != 2 || frag.EndLine != 4 {
+		t.Errorf("行号不匹配: %d-%d", frag.StartLine, frag.EndLine)
+	}
+	want := "line2\nline3\nline4"
+	if frag.Content != want {
+		t.Errorf("内容不匹配:\nwant=%q\n got=%q", want, frag.Content)
+	}
+}

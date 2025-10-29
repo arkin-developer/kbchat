@@ -2,221 +2,362 @@ package agent
 
 import (
 	"context"
+	"fmt"
 
+	document "github.com/arkin-developer/kbchat/internal/ducument"
+	"github.com/arkin-developer/kbchat/internal/logger"
+	"github.com/arkin-developer/kbchat/internal/vectorstore"
 	"github.com/cloudwego/eino/compose"
+
+	"github.com/arkin-developer/kbchat/internal/llms"
 )
 
-// KBAgent 基于 Eino Chain/Graph 的知识库问答编排（状态机版）
-// - 通过数据流动 + 条件分支实现状态机，无需全局状态管理
-// - 状态信息携带在数据流中，通过分支节点控制流程
-type KBAgent struct {
-	chain *compose.Chain[map[string]any, map[string]any]
-}
+// 定义自定义类型
+type Mode string
 
-// FlowData 数据流中携带的状态信息
-type FlowData struct {
-	// 业务数据
+// 定义常量
+const (
+	ModeUpdate Mode = "Update"
+	ModeQuery  Mode = "Query"
+)
+
+type KBState struct {
+	CurrentStep       string
 	Query             string
-	Mode              string
-	FilePath          string
-	VectorDocs        []string
-	DocumentFragments []string
+	FilePath          string // 仅在文件上传时才会有值
 	QAAnswer          string
-
-	// 状态机状态
-	CurrentStep string // "init" | "process_file" | "retrieve" | "generate" | "check" | "read_local" | "refine" | "done"
-	NeedMore    bool
-	RetryCount  int
-	MaxRetries  int
-
-	// 结构化输出
-	FinishedState     map[string]any
-	RefineState       map[string]any
-	RefineSuggestions string
-
-	// 错误处理
-	Error string
+	VectorDocs        []string
+	DocumentFragments []Fragment
+	Mode              Mode // 仅存在两个模式 Update 和 Query
+	FinishedState     *llms.FinishedState
+	Error             string
+	RetryCount        int
 }
 
-// NewKBAgent 构建状态机驱动的 Chain
-// 通过数据流动 + 条件分支实现状态转换，无需全局状态管理
+func NewKBState() *KBState {
+	return &KBState{
+		CurrentStep:       "init",
+		Query:             "",
+		QAAnswer:          "",
+		VectorDocs:        nil,
+		DocumentFragments: nil,
+		Mode:              ModeQuery,
+		FinishedState:     nil,
+		Error:             "",
+		RetryCount:        0,
+	}
+}
+
+type KBAgent struct {
+	graph       *compose.Graph[KBState, KBState]
+	finishedLLM *llms.FinishedLLM
+	qaLLM       *llms.Qallm
+	readerAgent *ReaderAgent
+	vectorStore *vectorstore.MilvusStore
+	parser      *document.FileParser
+	maxRetries  int
+	maxSteps    int
+}
+
 func NewKBAgent() *KBAgent {
-	c := compose.NewChain[map[string]any, map[string]any]()
-
-	// 1) 初始化状态机
-	c.AppendLambda(compose.InvokableLambda(func(ctx context.Context, in map[string]any) (map[string]any, error) {
-		// 初始化状态
-		in["current_step"] = "init"
-		in["need_more"] = false
-		in["retry_count"] = 0
-		in["max_retries"] = 3
-
-		// 设置默认模式
-		if _, ok := in["mode"]; !ok {
-			in["mode"] = "query"
-		}
-
-		return in, nil
-	}))
-
-	// 2) 状态机主循环 - 根据当前步骤决定下一步
-	mainLoop := compose.NewChainBranch(func(ctx context.Context, in map[string]any) (string, error) {
-		step, _ := in["current_step"].(string)
-		error, _ := in["error"].(string)
-
-		// 错误处理
-		if error != "" {
-			return "error", nil
-		}
-
-		// 状态转换逻辑
-		switch step {
-		case "init":
-			if mode, _ := in["mode"].(string); mode == "upload" {
-				return "process_file", nil
-			}
-			return "retrieve", nil
-		case "process_file":
-			return "retrieve", nil
-		case "retrieve":
-			return "generate", nil
-		case "generate":
-			return "check", nil
-		case "check":
-			finished, _ := in["finished_state"].(map[string]any)
-			if fin, _ := finished["finished"].(bool); fin {
-				return "done", nil
-			}
-			return "read_local", nil
-		case "read_local":
-			return "refine", nil
-		case "refine":
-			refine, _ := in["refine_state"].(map[string]any)
-			if enough, _ := refine["enough"].(bool); enough {
-				return "generate", nil // 回到生成
-			}
-			retryCount, _ := in["retry_count"].(int)
-			maxRetries, _ := in["max_retries"].(int)
-			if retryCount >= maxRetries {
-				return "done", nil
-			}
-			return "read_local", nil // 继续读取
-		case "done":
-			return "done", nil
-		default:
-			return "error", nil
-		}
-	})
-
-	// 3) 各状态节点实现
-	mainLoop.AddLambda("process_file", compose.InvokableLambda(func(ctx context.Context, in map[string]any) (map[string]any, error) {
-		in["current_step"] = "process_file"
-		// TODO: 文件处理逻辑
-		// - 使用 ducument.FileParser + TextProcessor 切分
-		// - 使用 MilvusStore.Upsert 写入向量库
-		in["file_processed"] = true
-		return in, nil
-	}))
-
-	mainLoop.AddLambda("retrieve", compose.InvokableLambda(func(ctx context.Context, in map[string]any) (map[string]any, error) {
-		in["current_step"] = "retrieve"
-		// TODO: 向量检索逻辑
-		// - 使用 MilvusStore.Search 检索
-		in["vector_docs"] = []string{"检索到的文档片段"}
-		return in, nil
-	}))
-
-	mainLoop.AddLambda("generate", compose.InvokableLambda(func(ctx context.Context, in map[string]any) (map[string]any, error) {
-		in["current_step"] = "generate"
-		// TODO: 答案生成逻辑
-		// - 使用 QALLM 生成答案
-		in["qa_answer"] = "基于检索上下文的回答"
-		return in, nil
-	}))
-
-	mainLoop.AddLambda("check", compose.InvokableLambda(func(ctx context.Context, in map[string]any) (map[string]any, error) {
-		in["current_step"] = "check"
-		// TODO: 完成检查逻辑
-		// - 使用 FinishedLLM 判断是否完成
-		in["finished_state"] = map[string]any{
-			"finished": false,
-			"reason":   "需要更多上下文",
-		}
-		return in, nil
-	}))
-
-	mainLoop.AddLambda("read_local", compose.InvokableLambda(func(ctx context.Context, in map[string]any) (map[string]any, error) {
-		in["current_step"] = "read_local"
-		// TODO: 本地文档阅读逻辑
-		// - 使用 ReaderLLM 搜索本地文档
-		in["document_fragments"] = []string{"本地文档片段"}
-		return in, nil
-	}))
-
-	mainLoop.AddLambda("refine", compose.InvokableLambda(func(ctx context.Context, in map[string]any) (map[string]any, error) {
-		in["current_step"] = "refine"
-		// TODO: 材料验证逻辑
-		// - 使用 RefineLLM 验证材料是否足够
-		in["refine_state"] = map[string]any{
-			"enough":      false,
-			"reason":      "需要更具体的片段",
-			"suggestions": "关键词A, 关键词B",
-		}
-		in["refine_suggestions"] = "关键词A, 关键词B"
-
-		// 增加重试计数
-		retryCount, _ := in["retry_count"].(int)
-		in["retry_count"] = retryCount + 1
-
-		return in, nil
-	}))
-
-	mainLoop.AddLambda("done", compose.InvokableLambda(func(ctx context.Context, in map[string]any) (map[string]any, error) {
-		in["current_step"] = "done"
-		// 最终输出处理
-		return in, nil
-	}))
-
-	mainLoop.AddLambda("error", compose.InvokableLambda(func(ctx context.Context, in map[string]any) (map[string]any, error) {
-		in["current_step"] = "error"
-		// 错误处理
-		return in, nil
-	}))
-
-	c.AppendBranch(mainLoop)
-
-	return &KBAgent{chain: c}
-}
-
-// Generate 运行当前编排
-// 输入：{"query": string, "mode": "upload"|"query", "file_path": string}
-// 输出：整包状态（含 qa_answer/finished_state/refine_state 等）
-func (a *KBAgent) Generate(ctx context.Context, input map[string]any) (map[string]any, error) {
-	r, err := a.chain.Compile(ctx)
+	a := &KBAgent{
+		maxRetries: 3,
+		maxSteps:   10,
+	}
+	a.graph = a.createGraph()
+	a.finishedLLM = llms.NewFinishedLLM()
+	a.qaLLM = llms.NewQallm()
+	a.readerAgent = NewReaderAgent()
+	a.parser = document.NewFileParser()
+	vectorStore, err := vectorstore.NewMilvusStore()
 	if err != nil {
-		return nil, err
+		logger.Error("创建向量存储失败", "error", err)
+		panic(err)
 	}
-	return r.Invoke(ctx, input)
+	a.vectorStore = vectorStore
+	return a
 }
 
-// GetCurrentStep 获取当前状态机步骤（用于调试）
-func (a *KBAgent) GetCurrentStep(data map[string]any) string {
-	if step, ok := data["current_step"].(string); ok {
-		return step
-	}
-	return "unknown"
+func (a *KBAgent) createGraph() *compose.Graph[KBState, KBState] {
+	graph := compose.NewGraph[KBState, KBState]()
+
+	// 添加节点
+	graph.AddLambdaNode("embedding", compose.InvokableLambda(a.EmbeddingNode)) // 添加嵌入节点
+	graph.AddLambdaNode("retrieve", compose.InvokableLambda(a.RetrieverNode))
+	graph.AddLambdaNode("qa", compose.InvokableLambda(a.QAAnswerNode))
+	graph.AddLambdaNode("finish_check", compose.InvokableLambda(a.CheckFinishedNode))
+	graph.AddLambdaNode("reader", compose.InvokableLambda(a.ReaderAgentNode))
+	graph.AddLambdaNode("error", compose.InvokableLambda(a.ErrorNode))
+
+	// 添加边 - 基础流程
+	graph.AddEdge(compose.START, "embedding") // 直接开始嵌入
+	graph.AddEdge("embedding", "retrieve")
+	graph.AddEdge("retrieve", "qa")
+	graph.AddEdge("qa", "finish_check")
+
+	// 条件分支 - 根据完成状态决定下一步
+	graph.AddBranch("finish_check", compose.NewGraphBranch(
+		a.routeFromFinishCheck,
+		map[string]bool{compose.END: true, "reader": true},
+	))
+
+	// 条件分支 - 从读者节点支持循环和条件分支
+	graph.AddBranch("reader", compose.NewGraphBranch(
+		a.routeFromReader,
+		map[string]bool{compose.END: true, "retrieve": true, "qa": true, "error": true},
+	))
+
+	// 条件分支 - 从问答节点决定下一步
+	graph.AddBranch("qa", compose.NewGraphBranch(
+		a.routeFromQA,
+		map[string]bool{"finish_check": true, compose.END: true, "error": true},
+	))
+
+	// 错误处理边
+	graph.AddEdge("error", compose.END)
+
+	// 所有节点都可能出错
+	graph.AddEdge("embedding", "error")
+	graph.AddEdge("retrieve", "error")
+	graph.AddEdge("qa", "error")
+	graph.AddEdge("finish_check", "error")
+	graph.AddEdge("reader", "error")
+
+	return graph
 }
 
-// IsFinished 检查状态机是否完成
-func (a *KBAgent) IsFinished(data map[string]any) bool {
-	step, _ := data["current_step"].(string)
-	return step == "done" || step == "error"
+// 路由函数：从完成检查节点决定下一步
+func (a *KBAgent) routeFromFinishCheck(ctx context.Context, state KBState) (string, error) {
+	if state.FinishedState != nil && state.FinishedState.Finished {
+		return compose.END, nil // 完成，结束
+	}
+	return "reader", nil // 未完成，继续本地检索
 }
 
-// GetRetryCount 获取重试次数
-func (a *KBAgent) GetRetryCount(data map[string]any) int {
-	if count, ok := data["retry_count"].(int); ok {
-		return count
+// 路由函数：从读者节点决定下一步
+func (a *KBAgent) routeFromReader(ctx context.Context, state KBState) (string, error) {
+	if state.RetryCount >= a.maxRetries {
+		return compose.END, nil // 达到最大重试次数
 	}
-	return 0
+	if state.Error != "" {
+		return "error", nil // 有错误
+	}
+	if len(state.DocumentFragments) == 0 {
+		return "retrieve", nil // 未找到片段，回到向量检索
+	}
+	return "qa", nil // 找到片段，生成回答
+}
+
+// 路由函数：从问答节点决定下一步
+func (a *KBAgent) routeFromQA(ctx context.Context, state KBState) (string, error) {
+	if state.Error != "" {
+		return "error", nil // 有错误
+	}
+	return "finish_check", nil // 正常流程
+}
+
+func (a *KBAgent) Generate(ctx context.Context, query string, filePath string) (KBState, error) {
+	// 编译图
+	compiled, err := a.graph.Compile(ctx)
+	if err != nil {
+		return KBState{}, fmt.Errorf("编译图失败: %w", err)
+	}
+
+	state := KBState{
+		Query:    query,
+		FilePath: filePath,
+	}
+
+	if filePath != "" {
+		state.Mode = ModeUpdate
+	} else {
+		state.Mode = ModeQuery
+	}
+
+	// 执行图
+	result, err := compiled.Invoke(ctx, state)
+	if err != nil {
+		return KBState{}, fmt.Errorf("执行图失败: %w", err)
+	}
+
+	return result, nil
+}
+
+// error node
+func (a *KBAgent) ErrorNode(ctx context.Context, state KBState) (KBState, error) {
+	logger.Error("kb_agent: 进入错误状态", "error", state.Error)
+
+	newState := state
+	newState.CurrentStep = "error"
+	newState.Error = state.Error
+	newState.RetryCount = state.RetryCount + 1
+	if newState.RetryCount > a.maxRetries {
+		newState.CurrentStep = "done"
+	}
+	// 错误节点不返回错误，让图继续执行到结束
+	return newState, nil
+}
+
+// embedding node
+func (a *KBAgent) EmbeddingNode(ctx context.Context, state KBState) (KBState, error) {
+	logger.Info("kb_agent: 嵌入节点", "query", state.Query)
+
+	newState := state
+	newState.CurrentStep = "embedding"
+
+	if state.Mode == ModeUpdate {
+		if state.FilePath == "" {
+			return newState, fmt.Errorf("kb_agent: 文件路径为空")
+		}
+		fragments, err := a.parser.LoadDocuments(state.FilePath)
+		if err != nil {
+			logger.Error("加载文件失败", "error", err)
+			return newState, fmt.Errorf("加载文件失败: %w", err)
+		}
+		_, err = a.vectorStore.BatchUpsertAsync(ctx, fragments, 10, func(progress float64, processed, total int) {
+			logger.Info("入库进度", "progress", progress, "processed", processed, "total", total)
+		})
+		if err != nil {
+			logger.Error("批量入库失败", "error", err)
+			return newState, fmt.Errorf("批量入库失败: %w", err)
+		}
+	}
+	return newState, nil
+}
+
+// 向量retriever
+func (a *KBAgent) RetrieverNode(ctx context.Context, state KBState) (KBState, error) {
+	logger.Info("kb_agent: 向量检索节点", "query", state.Query)
+
+	newState := state
+	newState.CurrentStep = "retriever"
+
+	docs, err := a.vectorStore.Search(ctx, state.Query, 5)
+	if err != nil {
+		logger.Error("向量检索失败", "error", err)
+		return newState, fmt.Errorf("向量检索失败: %w", err)
+	}
+	// 处理成字符串
+	for _, doc := range docs {
+		newState.VectorDocs = append(newState.VectorDocs, doc.Content)
+	}
+	return newState, nil
+}
+
+// 问答节点
+func (a *KBAgent) QAAnswerNode(ctx context.Context, state KBState) (KBState, error) {
+	logger.Info("kb_agent: 问答节点", "query", state.Query)
+
+	newState := state
+	newState.CurrentStep = "qa"
+
+	contextDocs := make([]llms.ContextDoc, len(state.VectorDocs))
+	for i, doc := range state.VectorDocs {
+		contextDocs[i] = llms.ContextDoc{
+			PageContent: doc,
+		}
+	}
+	// 判断DocumentFragments 是否为空，空使用向量
+	if len(state.DocumentFragments) == 0 {
+		contextDocs = make([]llms.ContextDoc, len(state.VectorDocs))
+		for i, doc := range state.VectorDocs {
+			contextDocs[i] = llms.ContextDoc{
+				PageContent: doc,
+				Metadata: map[string]interface{}{
+					"source": "向量检索",
+				},
+			}
+		}
+	} else {
+		contextDocs = make([]llms.ContextDoc, len(state.DocumentFragments))
+		for i, fragment := range state.DocumentFragments {
+			contextDocs[i] = llms.ContextDoc{
+				PageContent: fragment.Content,
+				Metadata: map[string]interface{}{
+					"source":      fragment.FileName,
+					"start_line":  fragment.StartLine,
+					"end_line":    fragment.EndLine,
+					"description": fragment.Description,
+				},
+			}
+		}
+	}
+	return newState, nil
+}
+
+// 检查完成状态节点
+func (a *KBAgent) CheckFinishedNode(ctx context.Context, state KBState) (KBState, error) {
+	logger.Info("kb_agent: 检查完成状态节点", "query", state.Query)
+
+	newState := state
+	newState.CurrentStep = "finish_check"
+
+	finished, err := a.finishedLLM.Generate(ctx, state.Query, state.QAAnswer)
+	if err != nil {
+		logger.Error("检查完成状态失败", "error", err)
+		// 设置错误状态，让图路由到错误节点
+		newState.Error = fmt.Sprintf("检查完成状态失败: %v", err)
+		return newState, nil
+	}
+
+	newState.FinishedState = finished
+
+	if finished.Finished {
+		logger.Info("任务完成，准备结束")
+		newState.CurrentStep = "done"
+	} else {
+		logger.Info("任务未完成，继续本地检索")
+		newState.CurrentStep = "reader"
+	}
+
+	return newState, nil
+}
+
+// 本地文件检索
+func (a *KBAgent) ReaderAgentNode(ctx context.Context, state KBState) (KBState, error) {
+	logger.Info("kb_agent: 本地文件检索节点", "query", state.Query)
+
+	newState := state
+	newState.CurrentStep = "reader"
+
+	// 检查重试次数
+	if state.RetryCount >= a.maxRetries {
+		logger.Warn("达到最大重试次数，结束检索")
+		newState.CurrentStep = "done"
+		return newState, nil
+	}
+
+	_, err := a.readerAgent.Generate(ctx, state.Query)
+	if err != nil {
+		logger.Error("本地检索失败", "error", err)
+		newState.Error = fmt.Sprintf("本地检索失败: %v", err)
+		newState.RetryCount++
+		return newState, nil
+	}
+
+	newState.DocumentFragments = a.readerAgent.StoreTool.Fragments
+
+	// 检查是否找到了有用的片段
+	if len(newState.DocumentFragments) == 0 {
+		logger.Warn("未找到相关片段，增加重试次数")
+		newState.RetryCount++
+		newState.CurrentStep = "retrieve" // 回到向量检索
+	} else {
+		logger.Info("找到片段，准备生成最终回答", "fragments_count", len(newState.DocumentFragments))
+		newState.CurrentStep = "qa" // 重新生成回答
+	}
+
+	return newState, nil
+}
+
+func (a *KBAgent) GetCurrentStep(state KBState) string {
+	return state.CurrentStep
+}
+
+func (a *KBAgent) IsFinished(state KBState) bool {
+	return state.CurrentStep == "done"
+}
+
+func (a *KBAgent) GetRetryCount(state KBState) int {
+	return state.RetryCount
 }

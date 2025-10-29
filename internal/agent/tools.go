@@ -19,10 +19,11 @@ import (
 )
 
 type Fragment struct {
-	FileName  string `json:"file_name" param:"type=string,desc=文件名,required=true"`
-	Content   string `json:"content" param:"type=string,desc=内容,required=true"`
-	StartLine int    `json:"start_line" param:"type=integer,desc=起始行数,required=true"`
-	EndLine   int    `json:"end_line" param:"type=integer,desc=结束行数,required=true"`
+	FileName    string `json:"file_name" param:"type=string,desc=文件名,required=true"`
+	Content     string `json:"content" param:"type=string,desc=内容,required=true"`
+	StartLine   int    `json:"start_line" param:"type=integer,desc=起始行数,required=true"`
+	EndLine     int    `json:"end_line" param:"type=integer,desc=结束行数,required=true"`
+	Description string `json:"description,omitempty" param:"type=string,desc=选择该片段的理由,required=false"`
 }
 
 // 搜索关键字相关行
@@ -38,6 +39,11 @@ func ListFileFuncInfo() *schema.ToolInfo {
 // ReadFileContentFuncInfo 包级函数，无需实例化即可获取工具信息
 func ReadFileContentFuncInfo() *schema.ToolInfo {
 	return utils.CreateToolInfoFromStructWithName(ReadFileContentRequest{}, "read_file_content_tool", "读取文件内容，支持指定行数范围")
+}
+
+// StoreFragmentsFuncInfo 包级函数，无需实例化即可获取工具信息
+func StoreFragmentsFuncInfo() *schema.ToolInfo {
+	return utils.CreateToolInfoFromStructWithName(StoreFragmentsRequest{}, "store_fragments_tool", "存储所需片段")
 }
 
 // ===================== 列出文件工具定义 =====================
@@ -274,7 +280,7 @@ type ReadFileContentResponse struct {
 }
 
 func (rfc *ReadFileContentFunc) Info(ctx context.Context) (*schema.ToolInfo, error) {
-	return utils.CreateToolInfoFromStructWithName(ReadFileContentRequest{}, "read_file_content_tool", "读取文件内容，支持指定行数范围"), nil
+	return ReadFileContentFuncInfo(), nil
 }
 
 func (rfc *ReadFileContentFunc) InvokableRun(ctx context.Context, argumentsInJSON string, opts ...tool.Option) (string, error) {
@@ -331,7 +337,76 @@ func (rfc *ReadFileContentFunc) InvokableRun(ctx context.Context, argumentsInJSO
 	return string(data), nil
 }
 
+// ===================== 存储所需片段工具定义 =====================
+type StoreFragmentsFunc struct {
+	Input     *StoreFragmentsRequest
+	Output    *StoreFragmentsResponse
+	Fragments []Fragment
+}
+
+type FragmentMetadata struct {
+	FileName    string `json:"file_name" param:"type=string,desc=文件名,required=true"`
+	StartLine   int    `json:"start_line" param:"type=integer,desc=起始行数,required=true"`
+	EndLine     int    `json:"end_line" param:"type=integer,desc=结束行数,required=true"`
+	Description string `json:"description,omitempty" param:"type=string,desc=选择该片段的理由,required=false"`
+}
+
+type StoreFragmentsRequest struct {
+	Fragments []FragmentMetadata `json:"fragments" param:"type=array,desc=片段列表,required=true"`
+}
+
+type StoreFragmentsResponse struct {
+	Message string `json:"message" param:"type=string,desc=消息,required=true"`
+}
+
+func (sf *StoreFragmentsFunc) Info(ctx context.Context) (*schema.ToolInfo, error) {
+	return StoreFragmentsFuncInfo(), nil
+
+}
+
+func (sf *StoreFragmentsFunc) InvokableRun(ctx context.Context, argumentsInJSON string, opts ...tool.Option) (string, error) {
+	if err := json.Unmarshal([]byte(argumentsInJSON), &sf.Input); err != nil {
+		return "", errors.New("解析请求参数失败: " + err.Error())
+	}
+	for _, fragment := range sf.Input.Fragments {
+		filePath := filepath.Join(config.App.UploadTempPath, fragment.FileName)
+		if _, err := os.Stat(filePath); os.IsNotExist(err) {
+			return "", fmt.Errorf("文件 %s 不存在", fragment.FileName)
+		}
+		content, err := readFileWithEncoding(filePath)
+		if err != nil {
+			return "", fmt.Errorf("无法读取文件: %v", err)
+		}
+		lines := strings.Split(content, "\n")
+		startLine := fragment.StartLine
+		endLine := fragment.EndLine
+		if startLine <= 0 {
+			startLine = 1
+		}
+		if endLine <= 0 {
+			endLine = len(lines)
+		}
+		if startLine > endLine {
+			return "", errors.New("起始行数不能大于结束行数")
+		}
+		sf.Fragments = append(sf.Fragments, Fragment{
+			FileName:    fragment.FileName,
+			Content:     strings.Join(lines[startLine-1:endLine], "\n"),
+			StartLine:   startLine,
+			EndLine:     endLine,
+			Description: fragment.Description,
+		})
+	}
+	sf.Output = &StoreFragmentsResponse{Message: ""}
+	data, err := json.Marshal(sf.Output)
+	if err != nil {
+		return "", err
+	}
+	return string(data), nil
+}
+
 // 类型检查
 var _ tool.InvokableTool = (*ListFileFunc)(nil)
 var _ tool.InvokableTool = (*SearchKeywordFunc)(nil)
 var _ tool.InvokableTool = (*ReadFileContentFunc)(nil)
+var _ tool.InvokableTool = (*StoreFragmentsFunc)(nil)
