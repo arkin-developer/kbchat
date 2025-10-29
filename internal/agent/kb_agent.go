@@ -90,9 +90,17 @@ func (a *KBAgent) createGraph() *compose.Graph[KBState, KBState] {
 	graph.AddLambdaNode("error", compose.InvokableLambda(a.ErrorNode))
 
 	// 添加边 - 基础流程
-	graph.AddEdge(compose.START, "embedding") // 直接开始嵌入
+	// 从 START 开始使用条件边，根据 Mode 决定路由
+	graph.AddBranch(compose.START, compose.NewGraphBranch(
+		a.routeFromStart,
+		map[string]bool{"embedding": true, "retrieve": true},
+	))
 	graph.AddEdge("embedding", "retrieve")
-	graph.AddEdge("retrieve", "qa")
+	// retrieve 节点后使用条件分支，根据检索结果决定下一步
+	graph.AddBranch("retrieve", compose.NewGraphBranch(
+		a.routeFromRetrieve,
+		map[string]bool{"qa": true, "error": true},
+	))
 	graph.AddEdge("qa", "finish_check")
 
 	// 条件分支 - 根据完成状态决定下一步
@@ -113,17 +121,29 @@ func (a *KBAgent) createGraph() *compose.Graph[KBState, KBState] {
 		map[string]bool{"finish_check": true, compose.END: true, "error": true},
 	))
 
-	// 错误处理边
+	// 错误处理边 - 错误节点直接结束
 	graph.AddEdge("error", compose.END)
 
-	// 所有节点都可能出错
-	graph.AddEdge("embedding", "error")
-	graph.AddEdge("retrieve", "error")
-	graph.AddEdge("qa", "error")
-	graph.AddEdge("finish_check", "error")
-	graph.AddEdge("reader", "error")
+	// 注意：在 eino 中，节点返回错误时会自动被框架处理
+	// 我们通过路由函数来手动处理错误状态，而不是使用手动添加的错误边
 
 	return graph
+}
+
+// 路由函数：从 START 决定下一步（根据 Mode）
+func (a *KBAgent) routeFromStart(ctx context.Context, state KBState) (string, error) {
+	if state.Mode == ModeUpdate {
+		return "embedding", nil // 更新模式需要嵌入
+	}
+	return "retrieve", nil // 查询模式直接检索
+}
+
+// 路由函数：从检索节点决定下一步
+func (a *KBAgent) routeFromRetrieve(ctx context.Context, state KBState) (string, error) {
+	if state.Error != "" {
+		return "error", nil // 有错误
+	}
+	return "qa", nil // 正常流程，继续到问答节点
 }
 
 // 路由函数：从完成检查节点决定下一步
@@ -282,6 +302,21 @@ func (a *KBAgent) QAAnswerNode(ctx context.Context, state KBState) (KBState, err
 			}
 		}
 	}
+
+	// 调用 LLM 生成答案
+	if len(contextDocs) > 0 {
+		answerMsg, err := a.qaLLM.Generate(ctx, state.Query, contextDocs)
+		if err != nil {
+			logger.Error("生成答案失败", "error", err)
+			return newState, fmt.Errorf("生成答案失败: %w", err)
+		}
+		newState.QAAnswer = answerMsg.Content
+		logger.Info("生成答案成功", "answer_length", len(answerMsg.Content))
+	} else {
+		logger.Warn("没有上下文文档，无法生成答案")
+		newState.QAAnswer = "抱歉，没有找到相关信息来回答您的问题。"
+	}
+
 	return newState, nil
 }
 
