@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -17,6 +18,8 @@ var (
 	Log *slog.Logger
 	// 项目根目录缓存
 	projectRoot string
+	// 控制台输出开关
+	consoleOutput bool
 )
 
 // findProjectRoot 查找项目根目录（包含 go.mod 的目录）
@@ -51,33 +54,46 @@ func init() {
 
 // SetupLogger 设置日志器
 func SetupLogger(level string) {
+	SetupLoggerWithConsole(level, true)
+}
+
+// SetupLoggerWithConsole 设置日志器，支持控制台输出开关
+func SetupLoggerWithConsole(level string, enableConsole bool) {
 	// 获取日志级别
 	logLevel := getLogLevel(level)
 
-	// 创建控制台处理器
-	consoleHandler := slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{
-		Level:     logLevel,
-		AddSource: false,
-		ReplaceAttr: func(groups []string, a slog.Attr) slog.Attr {
-			// 自定义属性格式
-			if a.Key == slog.TimeKey {
-				return slog.String("time", a.Value.Time().Format("2006-01-02 15:04:05.000"))
-			}
-			if a.Key == slog.LevelKey {
-				return slog.String("level", a.Value.String())
-			}
-			return a
-		},
-	})
+	// 设置控制台输出开关
+	consoleOutput = enableConsole
 
 	// 创建文件处理器
 	fileHandler := createFileHandler(logLevel)
 
-	// 创建多处理器
-	multiHandler := NewMultiHandler(consoleHandler, fileHandler)
+	var handler slog.Handler = fileHandler
+
+	// 如果启用控制台输出，创建多处理器
+	if enableConsole {
+		// 创建控制台处理器
+		consoleHandler := slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{
+			Level:     logLevel,
+			AddSource: false,
+			ReplaceAttr: func(groups []string, a slog.Attr) slog.Attr {
+				// 自定义属性格式
+				if a.Key == slog.TimeKey {
+					return slog.String("time", a.Value.Time().Format("2006-01-02 15:04:05.000"))
+				}
+				if a.Key == slog.LevelKey {
+					return slog.String("level", a.Value.String())
+				}
+				return a
+			},
+		})
+
+		// 创建多处理器
+		handler = NewMultiHandler(consoleHandler, fileHandler)
+	}
 
 	// 创建日志器
-	Log = slog.New(multiHandler)
+	Log = slog.New(handler)
 }
 
 // getLogLevel 获取日志级别
@@ -138,6 +154,12 @@ func createFileHandler(level slog.Level) slog.Handler {
 			if a.Key == slog.LevelKey {
 				return slog.String("level", a.Value.String())
 			}
+			// 处理消息内容，去除转译符号
+			if a.Key == slog.MessageKey {
+				if msg, ok := a.Value.Any().(string); ok {
+					return slog.String("msg", unescapeString(msg))
+				}
+			}
 			// 处理 source 字段，将绝对路径转换为相对路径
 			if a.Key == slog.SourceKey {
 				if source, ok := a.Value.Any().(*slog.Source); ok {
@@ -162,6 +184,12 @@ func createFileHandler(level slog.Level) slog.Handler {
 						slog.String("file", relPath),
 						slog.Int("line", source.Line),
 					)
+				}
+			}
+			// 处理其他字符串值，去除转译符号
+			if a.Value.Kind() == slog.KindString {
+				if str, ok := a.Value.Any().(string); ok {
+					return slog.String(a.Key, unescapeString(str))
 				}
 			}
 			return a
@@ -270,4 +298,46 @@ func WithFields(fields map[string]any) *slog.Logger {
 // 获取日志器实例
 func GetLogger() *slog.Logger {
 	return Log
+}
+
+// SetConsoleOutput 设置控制台输出开关
+func SetConsoleOutput(enable bool) {
+	consoleOutput = enable
+	// 重新设置日志器
+	SetupLoggerWithConsole("", enable)
+}
+
+// IsConsoleOutputEnabled 检查控制台输出是否启用
+func IsConsoleOutputEnabled() bool {
+	return consoleOutput
+}
+
+// unescapeString 处理转译符号，将 \n, \r, \" 等转换为实际字符
+func unescapeString(s string) string {
+	// 处理常见的转译符号
+	s = strings.ReplaceAll(s, "\\n", "\n")
+	s = strings.ReplaceAll(s, "\\r", "\r")
+	s = strings.ReplaceAll(s, "\\t", "\t")
+	s = strings.ReplaceAll(s, "\\\"", "\"")
+	s = strings.ReplaceAll(s, "\\\\", "\\")
+
+	// 处理 Unicode 转译符号 \u003c 等
+	result := ""
+	i := 0
+	for i < len(s) {
+		if i < len(s)-5 && s[i:i+2] == "\\u" {
+			// 尝试解析 Unicode 转译
+			if hexStr := s[i+2 : i+6]; len(hexStr) == 4 {
+				if code, err := strconv.ParseInt(hexStr, 16, 32); err == nil {
+					result += string(rune(code))
+					i += 6
+					continue
+				}
+			}
+		}
+		result += string(s[i])
+		i++
+	}
+
+	return result
 }

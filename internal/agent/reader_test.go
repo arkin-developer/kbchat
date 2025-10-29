@@ -60,6 +60,9 @@ func init() {
 
 // 测试命令：go test -v -run TestReaderAgent ./internal/agent/
 func TestReaderAgent(t *testing.T) {
+	// 禁用日志的终端输出，仅保存到文件
+	logger.SetConsoleOutput(false)
+	defer logger.SetConsoleOutput(true) // 测试结束后恢复
 	ra := NewReaderAgent()
 
 	if len(ra.Tools) == 0 {
@@ -90,10 +93,18 @@ func TestReaderAgentGenerate(t *testing.T) {
 		t.Skip("跳过测试：未配置 SILICONCLOUD_API_KEY，请在 .env 文件中设置")
 	}
 
+	// 禁用日志的终端输出，仅保存到文件
+	logger.SetConsoleOutput(false)
+	defer logger.SetConsoleOutput(true) // 测试结束后恢复
+
 	ra := NewReaderAgent()
 
 	// 测试生成对话
-	query := "韩立是如何进入七玄门的？记名弟子初次考验包含哪些关键路段与环节？"
+	// query := "韩立是如何进入七玄门的？记名弟子初次考验包含哪些关键路段与环节？"
+	// query := "墨大夫的真实来历与核心目的是什么？他与韩立关系的转折点发生在哪些事件上？"
+	// query := "落日峰“死契血斗”前后的关键人物与转折是什么？韩立如何扭转战局？"
+	// query := "简述短休息（Short Rest）与长休息（Long Rest）的主要区别与效果（至少包含各自持续时间与恢复内容）。"
+	query := "如果你在某回合用 bonus action（奖励动作）施放了一个法术，你还能在同一回合再施放一个非戏法（cantrip）的法术吗？为什么？"
 	t.Logf("输入查询: %s", query)
 
 	answer, err := ra.Generate(context.Background(), query)

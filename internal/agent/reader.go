@@ -24,7 +24,7 @@ type ReaderAgent struct {
 func NewReaderAgent() *ReaderAgent {
 	ra := &ReaderAgent{
 		Verbose: config.App.AgentVerbose,
-		MaxStep: 15,
+		MaxStep: 30,
 	}
 
 	// 初始化ChatModel

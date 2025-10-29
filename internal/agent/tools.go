@@ -318,7 +318,7 @@ func (rfc *ReadFileContentFunc) InvokableRun(ctx context.Context, argumentsInJSO
 	}
 
 	fragment := Fragment{
-		FileName:  filePath,
+		FileName:  filepath.Base(filePath),
 		Content:   strings.Join(lines[startLine-1:endLine], "\n"),
 		StartLine: startLine,
 		EndLine:   endLine,

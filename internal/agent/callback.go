@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/cloudwego/eino/callbacks"
+	"github.com/cloudwego/eino/flow/agent/react"
 	"github.com/cloudwego/eino/schema"
 )
 
@@ -24,9 +25,11 @@ func NewAgentCallback(verbose bool) *AgentCallback {
 }
 
 func (cb *AgentCallback) OnStart(ctx context.Context, info *callbacks.RunInfo, input callbacks.CallbackInput) context.Context {
+	// ReAct 整体开始
+	if info != nil && info.Name == react.GraphName {
+		fmt.Printf("> react agent: START !!\n")
+	}
 	switch cb.NodeKind(info) {
-	case "tools":
-		cb.printToolsSelect(input)
 	case "tool":
 		cb.printToolExecution(info, input)
 	}
@@ -34,6 +37,10 @@ func (cb *AgentCallback) OnStart(ctx context.Context, info *callbacks.RunInfo, i
 }
 
 func (cb *AgentCallback) OnEnd(ctx context.Context, info *callbacks.RunInfo, output callbacks.CallbackOutput) context.Context {
+	// ReAct 整体结束
+	if info != nil && info.Name == react.GraphName {
+		fmt.Printf("> react agent: END !!\n")
+	}
 	switch cb.NodeKind(info) {
 	case "chat_model":
 		cb.printChatModelThink(output)
@@ -149,29 +156,7 @@ func (cb *AgentCallback) printThinkLines(content string) {
 }
 
 // printToolsSelect 打印工具选择（Tools 聚合节点）
-func (cb *AgentCallback) printToolsSelect(input callbacks.CallbackInput) {
-	if msgs, ok := input.([]*schema.Message); ok {
-		// 查找包含 ToolCalls 的 assistant 消息
-		for i := len(msgs) - 1; i >= 0; i-- {
-			m := msgs[i]
-			if m.Role == schema.Assistant && len(m.ToolCalls) > 0 {
-				for _, tc := range m.ToolCalls {
-					args := strings.TrimSpace(tc.Function.Arguments)
-					if json.Valid([]byte(args)) {
-						// 压缩成一行
-						var tmp map[string]any
-						if err := json.Unmarshal([]byte(args), &tmp); err == nil {
-							b, _ := json.Marshal(tmp)
-							args = string(b)
-						}
-					}
-					fmt.Printf("> tools select: %s, %s\n", tc.Function.Name, args)
-				}
-				return
-			}
-		}
-	}
-}
+// printToolsSelect 已移除（不再使用）
 
 // printToolExecution 打印具体工具执行
 func (cb *AgentCallback) printToolExecution(info *callbacks.RunInfo, input callbacks.CallbackInput) {
