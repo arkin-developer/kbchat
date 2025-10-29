@@ -18,6 +18,8 @@ type Settings struct {
 
 	EmbeddingProvider string
 	EmbeddingModel    string
+	EmbeddingAPIKey   string
+	EmbeddingAPIBase  string
 
 	ChunkSize    int
 	ChunkOverlap int
@@ -30,6 +32,13 @@ type Settings struct {
 
 	AppEnv   string
 	LogLevel string
+
+	AgentVerbose bool
+
+	MilvusAddress    string
+	MilvusUsername   string
+	MilvusPassword   string
+	MilvusCollection string
 }
 
 var App Settings
@@ -56,6 +65,8 @@ func Load() (Settings, error) {
 		"llm_max_tokens",
 		"embedding_provider",
 		"embedding_model",
+		"embedding_api_key",
+		"embedding_api_base",
 		"chunk_size",
 		"chunk_overlap",
 		"search_k",
@@ -63,6 +74,11 @@ func Load() (Settings, error) {
 		"upload_temp_path",
 		"app_env",
 		"log_level",
+		"agent_verbose",
+		"milvus_address",
+		"milvus_username",
+		"milvus_password",
+		"milvus_collection",
 	)
 
 	s := Settings{
@@ -73,6 +89,8 @@ func Load() (Settings, error) {
 		LLMMaxTokens:        v.GetInt("llm_max_tokens"),
 		EmbeddingProvider:   strings.TrimSpace(v.GetString("embedding_provider")),
 		EmbeddingModel:      strings.TrimSpace(v.GetString("embedding_model")),
+		EmbeddingAPIKey:     strings.TrimSpace(v.GetString("embedding_api_key")),
+		EmbeddingAPIBase:    strings.TrimSpace(v.GetString("embedding_api_base")),
 		ChunkSize:           v.GetInt("chunk_size"),
 		ChunkOverlap:        v.GetInt("chunk_overlap"),
 		SearchK:             v.GetInt("search_k"),
@@ -80,6 +98,11 @@ func Load() (Settings, error) {
 		UploadTempPath:      strings.TrimSpace(v.GetString("upload_temp_path")),
 		AppEnv:              strings.TrimSpace(v.GetString("app_env")),
 		LogLevel:            strings.TrimSpace(v.GetString("log_level")),
+		AgentVerbose:        v.GetBool("agent_verbose"),
+		MilvusAddress:       strings.TrimSpace(v.GetString("milvus_address")),
+		MilvusUsername:      strings.TrimSpace(v.GetString("milvus_username")),
+		MilvusPassword:      strings.TrimSpace(v.GetString("milvus_password")),
+		MilvusCollection:    strings.TrimSpace(v.GetString("milvus_collection")),
 	}
 
 	if s.SiliconcloudAPIKey == "" {
