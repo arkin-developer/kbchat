@@ -4,9 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"sync"
 
 	"github.com/arkin-developer/kbchat/internal/config"
 	"github.com/arkin-developer/kbchat/internal/embedding"
+	"github.com/arkin-developer/kbchat/internal/logger"
 	milvusidx "github.com/cloudwego/eino-ext/components/indexer/milvus"
 	milvusrt "github.com/cloudwego/eino-ext/components/retriever/milvus"
 	"github.com/cloudwego/eino/schema"
@@ -272,4 +274,138 @@ func (s *MilvusStore) GetInfo() map[string]interface{} {
 		"indexer_ready":   s.indexer != nil,
 		"retriever_ready": s.retriever != nil,
 	}
+}
+
+// BatchUpsertResult 分批入库结果
+type BatchUpsertResult struct {
+	TotalDocs   int      `json:"total_docs"`
+	SuccessDocs int      `json:"success_docs"`
+	FailedDocs  int      `json:"failed_docs"`
+	SuccessRate float64  `json:"success_rate"`
+	ErrorDocs   []string `json:"error_docs,omitempty"`
+	Duration    string   `json:"duration"`
+}
+
+// BatchUpsertAsync 异步分批入库文档
+// docs: 要入库的文档列表
+// batchSize: 每批处理的文档数量，默认10
+// progressCallback: 进度回调函数，参数为 (当前进度百分比, 已处理数量, 总数量)
+func (s *MilvusStore) BatchUpsertAsync(ctx context.Context, docs []*schema.Document, batchSize int, progressCallback func(float64, int, int)) (*BatchUpsertResult, error) {
+	if len(docs) == 0 {
+		return &BatchUpsertResult{}, nil
+	}
+
+	if batchSize <= 0 {
+		batchSize = 10 // 默认批次大小
+	}
+
+	totalDocs := len(docs)
+	totalBatches := (totalDocs + batchSize - 1) / batchSize
+
+	logger.Info("开始异步分批入库",
+		"total_docs", totalDocs,
+		"batch_size", batchSize,
+		"total_batches", totalBatches)
+
+	var (
+		successCount int
+		failedCount  int
+		errorDocs    []string
+		mu           sync.Mutex
+		wg           sync.WaitGroup
+	)
+
+	// 创建带缓冲的通道来控制并发
+	semaphore := make(chan struct{}, 3) // 最多3个并发批次
+
+	for batchIndex := 0; batchIndex < totalBatches; batchIndex++ {
+		start := batchIndex * batchSize
+		end := start + batchSize
+		if end > totalDocs {
+			end = totalDocs
+		}
+
+		batchDocs := docs[start:end]
+		batchNum := batchIndex + 1
+
+		wg.Add(1)
+		go func(batchDocs []*schema.Document, batchNum int) {
+			defer wg.Done()
+
+			// 获取信号量
+			semaphore <- struct{}{}
+			defer func() { <-semaphore }()
+
+			// 执行批次入库
+			docIDs, err := s.Upsert(ctx, batchDocs)
+
+			mu.Lock()
+			if err != nil {
+				failedCount += len(batchDocs)
+				errorDocs = append(errorDocs, fmt.Sprintf("批次 %d 失败: %v", batchNum, err))
+				logger.Error("批次入库失败",
+					"batch_num", batchNum,
+					"batch_size", len(batchDocs),
+					"error", err)
+			} else {
+				successCount += len(docIDs)
+				logger.Info("批次入库成功",
+					"batch_num", batchNum,
+					"batch_size", len(batchDocs),
+					"success_count", len(docIDs))
+			}
+			mu.Unlock()
+
+			// 计算并报告进度
+			processed := successCount + failedCount
+			progress := float64(processed) / float64(totalDocs) * 100
+
+			// 每1%打印一次进度
+			if int(progress) != int(float64(processed-1)/float64(totalDocs)*100) {
+				logger.Info("入库进度",
+					"progress", fmt.Sprintf("%.1f%%", progress),
+					"processed", processed,
+					"total", totalDocs,
+					"success", successCount,
+					"failed", failedCount)
+			}
+
+			// 调用进度回调
+			if progressCallback != nil {
+				progressCallback(progress, processed, totalDocs)
+			}
+		}(batchDocs, batchNum)
+	}
+
+	// 等待所有批次完成
+	wg.Wait()
+
+	// 计算最终结果
+	successRate := float64(successCount) / float64(totalDocs) * 100
+
+	result := &BatchUpsertResult{
+		TotalDocs:   totalDocs,
+		SuccessDocs: successCount,
+		FailedDocs:  failedCount,
+		SuccessRate: successRate,
+		ErrorDocs:   errorDocs,
+	}
+
+	logger.Info("异步分批入库完成",
+		"total_docs", result.TotalDocs,
+		"success_docs", result.SuccessDocs,
+		"failed_docs", result.FailedDocs,
+		"success_rate", fmt.Sprintf("%.2f%%", result.SuccessRate))
+
+	return result, nil
+}
+
+// BatchUpsertWithProgress 带进度打印的分批入库（简化版本）
+func (s *MilvusStore) BatchUpsertWithProgress(ctx context.Context, docs []*schema.Document, batchSize int) (*BatchUpsertResult, error) {
+	return s.BatchUpsertAsync(ctx, docs, batchSize, func(progress float64, processed, total int) {
+		// 每1%打印一次进度
+		if int(progress) != int(float64(processed-1)/float64(total)*100) {
+			fmt.Printf("入库进度: %.1f%% (%d/%d)\n", progress, processed, total)
+		}
+	})
 }
