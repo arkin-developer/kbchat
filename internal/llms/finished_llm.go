@@ -28,7 +28,7 @@ type FinishedLLM struct {
 // 模型结构化输出结构体（）
 type FinishedState struct {
 	Finished bool   `json:"finished" param:"type=boolean,desc=回答是否完成,required=true"`
-	Reason   string `json:"reason" param:"type=string,desc=判断完成或未完成任务的原因,required=true"`
+	Reason   string `json:"reason" param:"type=string,desc=判断完成或未完成任务的原因，如果未完成，需要说明具体原因，如果完成，reason为空,required=true"`
 }
 
 // 构造函数

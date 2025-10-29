@@ -87,21 +87,15 @@ func (q *Qallm) GetSystemPrompt() string {
 }
 
 // Generate 生成回复
-func (q *Qallm) Generate(ctx context.Context, query string, contextDocs []ContextDoc, readerResult *ReaderResult) (*schema.Message, error) {
+func (q *Qallm) Generate(ctx context.Context, query string, contextDocs []ContextDoc) (*schema.Message, error) {
 	logger.Info("开始生成回复",
 		"query_length", len(query),
 		"context_docs_count", len(contextDocs),
-		"reader_fragments_count", func() int {
-			if readerResult != nil {
-				return len(readerResult.Fragments)
-			}
-			return 0
-		}(),
 		"memory_size", q.Memory.Size(),
 	)
 
 	q.Memory.AddUserMessage(query)
-	messages := q.buildMessages(query, contextDocs, readerResult)
+	messages := q.buildMessages(query, contextDocs)
 
 	response, err := q.ChatModel.Generate(ctx, messages)
 	if err != nil {
@@ -120,21 +114,15 @@ func (q *Qallm) Generate(ctx context.Context, query string, contextDocs []Contex
 }
 
 // Stream 流式生成回复
-func (q *Qallm) Stream(ctx context.Context, query string, contextDocs []ContextDoc, readerResult *ReaderResult) (*schema.StreamReader[*schema.Message], error) {
+func (q *Qallm) Stream(ctx context.Context, query string, contextDocs []ContextDoc) (*schema.StreamReader[*schema.Message], error) {
 	logger.Info("开始流式生成回复",
 		"query_length", len(query),
 		"context_docs_count", len(contextDocs),
-		"reader_fragments_count", func() int {
-			if readerResult != nil {
-				return len(readerResult.Fragments)
-			}
-			return 0
-		}(),
 		"memory_size", q.Memory.Size(),
 	)
 
 	q.Memory.AddUserMessage(query)
-	messages := q.buildMessages(query, contextDocs, readerResult)
+	messages := q.buildMessages(query, contextDocs)
 
 	stream, err := q.ChatModel.Stream(ctx, messages)
 	if err != nil {
@@ -159,8 +147,8 @@ func (q *Qallm) GetMemorySize() int {
 }
 
 // buildMessages使用 FString 构建消息
-func (q *Qallm) buildMessages(query string, contextDocs []ContextDoc, readerResult *ReaderResult) []*schema.Message {
-	contextText := q.buildContextText(contextDocs, readerResult)
+func (q *Qallm) buildMessages(query string, contextDocs []ContextDoc) []*schema.Message {
+	contextText := q.buildContextTextFromDocs(contextDocs)
 
 	template := prompt.FromMessages(schema.FString,
 		schema.SystemMessage(q.SystemPrompt),
@@ -188,20 +176,7 @@ func (q *Qallm) buildMessages(query string, contextDocs []ContextDoc, readerResu
 	return messages
 }
 
-// buildContextText 构建上下文文本
-func (q *Qallm) buildContextText(contextDocs []ContextDoc, readerResult *ReaderResult) string {
-	if readerResult != nil && len(readerResult.Fragments) > 0 {
-		var parts []string
-		for i, fragment := range readerResult.Fragments {
-			parts = append(parts, fmt.Sprintf("%d. %s", i+1, fragment.Content))
-		}
-		for i, doc := range contextDocs {
-			parts = append(parts, fmt.Sprintf("%d. %s", len(readerResult.Fragments)+i+1, doc.PageContent))
-		}
-		return strings.Join(parts, "\n\n")
-	}
-	return q.buildContextTextFromDocs(contextDocs)
-}
+// 保留从文档构建上下文的实现
 
 // buildContextTextFromDocs 从文档构建上下文文本
 func (q *Qallm) buildContextTextFromDocs(contextDocs []ContextDoc) string {

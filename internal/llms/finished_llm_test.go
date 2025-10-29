@@ -3,11 +3,14 @@ package llms
 import (
 	"context"
 	"testing"
+
+	"github.com/arkin-developer/kbchat/internal/config"
 )
 
 // 测试命令：go test -v -run TestFinishedLLM ./internal/llms/
 func TestFinishedLLM(t *testing.T) {
-	loadConfigForTest(t)
+	// 加载配置
+	_, _ = config.Load()
 	if !hasValidConfig() {
 		t.Skip("跳过集成测试：缺少必要的环境变量")
 	}
@@ -128,7 +131,7 @@ func TestFinishedLLM(t *testing.T) {
 
 // 测试命令：go test -v -run TestFinishedLLMFormatting ./internal/llms/
 func TestFinishedLLMFormatting(t *testing.T) {
-	loadConfigForTest(t)
+	_, _ = config.Load()
 	if !hasValidConfig() {
 		t.Skip("跳过集成测试：缺少必要的环境变量")
 	}
@@ -267,4 +270,9 @@ func TestFinishedLLMFormatting(t *testing.T) {
 
 		t.Logf("✅ 格式化性能测试通过")
 	})
+}
+
+// 辅助：判断配置是否有效
+func hasValidConfig() bool {
+	return config.App.SiliconcloudAPIKey != "" && config.App.SiliconcloudAPIBase != "" && config.App.LLMModel != ""
 }
