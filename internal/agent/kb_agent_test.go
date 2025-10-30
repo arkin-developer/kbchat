@@ -71,7 +71,7 @@ func TestKBAgentBasic(t *testing.T) {
 
 	// 测试查询模式
 	ctx := context.Background()
-	query := "测试查询"
+	query := ""
 	result, err := agent.Generate(ctx, query, "")
 	if err != nil {
 		t.Errorf("执行失败: %v", err)
