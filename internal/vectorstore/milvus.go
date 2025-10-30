@@ -29,6 +29,7 @@ type Config struct {
 	ScoreThreshold float64
 }
 
+// MilvusStore 封装 Milvus 的写入与检索能力。
 type MilvusStore struct {
 	client    milvus.Client
 	embedder  *embedding.Embedder
@@ -36,6 +37,7 @@ type MilvusStore struct {
 	retriever *milvusrt.Retriever
 }
 
+// NewMilvusStore 创建 MilvusStore。
 func NewMilvusStore() (*MilvusStore, error) {
 	ctx := context.Background()
 
@@ -181,16 +183,19 @@ func NewMilvusStore() (*MilvusStore, error) {
 	}, nil
 }
 
+// Close 关闭底层客户端连接。
 func (s *MilvusStore) Close() error {
 	return s.client.Close()
 }
 
 // Upsert 写入或更新文档
+// Upsert 写入或更新文档。
 func (s *MilvusStore) Upsert(ctx context.Context, docs []*schema.Document) ([]string, error) {
 	return s.indexer.Store(ctx, docs)
 }
 
 // Search 检索相关文档
+// Search 检索相关文档。
 func (s *MilvusStore) Search(ctx context.Context, query string, topK int) ([]*schema.Document, error) {
 	// 直接使用 Milvus SDK 进行搜索，避免 eino-ext 的向量类型问题
 	// 1. 将查询文本转换为向量
@@ -255,6 +260,7 @@ func (s *MilvusStore) Search(ctx context.Context, query string, topK int) ([]*sc
 }
 
 // SearchWithScore 带分数的检索
+// SearchWithScore 带分数的检索。
 func (s *MilvusStore) SearchWithScore(ctx context.Context, query string, topK int) ([]*schema.Document, error) {
 	// 使用与 Search 相同的实现，Milvus SDK 会返回相似度分数
 	// 注意：当前实现不返回分数，但可以扩展来包含分数信息
@@ -262,11 +268,13 @@ func (s *MilvusStore) SearchWithScore(ctx context.Context, query string, topK in
 }
 
 // EmbedTexts 文本向量化
+// EmbedTexts 文本向量化。
 func (s *MilvusStore) EmbedTexts(ctx context.Context, texts []string) ([][]float64, error) {
 	return s.embedder.EmbedStrings(ctx, texts)
 }
 
 // GetInfo 获取存储信息
+// GetInfo 获取存储信息。
 func (s *MilvusStore) GetInfo() map[string]interface{} {
 	return map[string]interface{}{
 		"client_ready":    s.client != nil,
@@ -286,7 +294,7 @@ type BatchUpsertResult struct {
 	Duration    string   `json:"duration"`
 }
 
-// BatchUpsertAsync 异步分批入库文档
+// BatchUpsertAsync 异步分批入库文档。
 // docs: 要入库的文档列表
 // batchSize: 每批处理的文档数量，默认10
 // progressCallback: 进度回调函数，参数为 (当前进度百分比, 已处理数量, 总数量)
@@ -401,6 +409,7 @@ func (s *MilvusStore) BatchUpsertAsync(ctx context.Context, docs []*schema.Docum
 }
 
 // BatchUpsertWithProgress 带进度打印的分批入库（简化版本）
+// BatchUpsertWithProgress 带进度打印的分批入库（简化版）。
 func (s *MilvusStore) BatchUpsertWithProgress(ctx context.Context, docs []*schema.Document, batchSize int) (*BatchUpsertResult, error) {
 	return s.BatchUpsertAsync(ctx, docs, batchSize, func(progress float64, processed, total int) {
 		// 每1%打印一次进度

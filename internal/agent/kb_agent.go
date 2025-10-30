@@ -12,15 +12,16 @@ import (
 	"github.com/arkin-developer/kbchat/internal/llms"
 )
 
-// 定义自定义类型
+// Mode 表示代理运行模式。
 type Mode string
 
-// 定义常量
+// 代理可用的运行模式常量。
 const (
 	ModeUpdate Mode = "Update"
 	ModeQuery  Mode = "Query"
 )
 
+// KBState 表示工作流中的状态载体。
 type KBState struct {
 	CurrentStep       string
 	Query             string
@@ -34,6 +35,7 @@ type KBState struct {
 	RetryCount        int
 }
 
+// NewKBState 创建默认初始状态。
 func NewKBState() *KBState {
 	return &KBState{
 		CurrentStep:       "init",
@@ -48,6 +50,7 @@ func NewKBState() *KBState {
 	}
 }
 
+// KBAgent 知识库代理，封装工作流、LLM 与向量库。
 type KBAgent struct {
 	graph       *compose.Graph[KBState, KBState]
 	finishedLLM *llms.FinishedLLM
@@ -59,6 +62,7 @@ type KBAgent struct {
 	maxSteps    int
 }
 
+// NewKBAgent 创建并初始化 KBAgent。
 func NewKBAgent() *KBAgent {
 	a := &KBAgent{
 		maxRetries: 3,
@@ -204,6 +208,7 @@ func (a *KBAgent) routeFromQA(ctx context.Context, state KBState) (string, error
 	return "finish_check", nil // 正常流程
 }
 
+// Generate 执行工作流，返回最终状态。
 func (a *KBAgent) Generate(ctx context.Context, query string, filePath string) (KBState, error) {
 	// 编译图
 	compiled, err := a.graph.Compile(ctx)

@@ -8,6 +8,7 @@ import (
 	"github.com/spf13/viper"
 )
 
+// Settings 应用配置项集合。
 type Settings struct {
 	SiliconcloudAPIKey  string
 	SiliconcloudAPIBase string
@@ -41,8 +42,10 @@ type Settings struct {
 	MilvusCollection string
 }
 
+// App 保存加载后的全局配置。
 var App Settings
 
+// Load 读取环境变量与 .env，返回配置。
 func Load() (Settings, error) {
 	_ = godotenv.Load(".env")
 
@@ -117,6 +120,7 @@ func Load() (Settings, error) {
 	return s, nil
 }
 
+// MustLoad 加载配置，失败时直接 panic。
 func MustLoad() Settings {
 	s, err := Load()
 	if err != nil {

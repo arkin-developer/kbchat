@@ -15,6 +15,7 @@ var rootCmd = &cobra.Command{
 	Long:  "kbchat 命令行工具：支持子命令与配置扩展",
 }
 
+// Execute 运行根命令入口。
 func Execute() {
 	if err := rootCmd.Execute(); err != nil {
 		fmt.Fprintln(os.Stderr, err)

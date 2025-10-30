@@ -12,7 +12,7 @@ import (
 	"github.com/cloudwego/eino/schema"
 )
 
-// Qallm 知识库问答助手大模型
+// Qallm 知识库问答助手大模型。
 type Qallm struct {
 	ChatModel    *openai.ChatModel
 	SystemPrompt string
@@ -38,7 +38,7 @@ type ContextDoc struct {
 	Metadata    map[string]interface{} `json:"metadata"`
 }
 
-// 构造函数
+// NewQallm 创建并初始化 Qallm。
 func NewQallm() *Qallm {
 	logger.Info("初始化Qallm实例")
 
@@ -74,7 +74,7 @@ func NewQallm() *Qallm {
 	return qallm
 }
 
-// 获取提示词
+// GetSystemPrompt 返回系统提示词。
 func (q *Qallm) GetSystemPrompt() string {
 	return `
 你是一个知识库问答助手，你只能基于提供的知识库内容回答用户问题。
@@ -86,7 +86,7 @@ func (q *Qallm) GetSystemPrompt() string {
 5. 不得编造、推测或添加知识库中不存在的信息。`
 }
 
-// Generate 生成回复
+// Generate 生成回复。
 func (q *Qallm) Generate(ctx context.Context, query string, contextDocs []ContextDoc) (*schema.Message, error) {
 	logger.Info("开始生成回复",
 		"query_length", len(query),
@@ -113,7 +113,7 @@ func (q *Qallm) Generate(ctx context.Context, query string, contextDocs []Contex
 	return response, nil
 }
 
-// Stream 流式生成回复
+// Stream 流式生成回复。
 func (q *Qallm) Stream(ctx context.Context, query string, contextDocs []ContextDoc) (*schema.StreamReader[*schema.Message], error) {
 	logger.Info("开始流式生成回复",
 		"query_length", len(query),
@@ -134,19 +134,19 @@ func (q *Qallm) Stream(ctx context.Context, query string, contextDocs []ContextD
 	return stream, nil
 }
 
-// ClearMemory 清空历史消息
+// ClearMemory 清空历史消息。
 func (q *Qallm) ClearMemory() {
 	logger.Info("清空历史消息", "previous_size", q.Memory.Size())
 	q.Memory.Clear()
 	logger.Info("历史消息已清空")
 }
 
-// GetMemorySize 获取历史消息数量
+// GetMemorySize 获取历史消息数量。
 func (q *Qallm) GetMemorySize() int {
 	return q.Memory.Size()
 }
 
-// GetHistory 返回原始历史消息
+// GetHistory 返回原始历史消息。
 func (q *Qallm) GetHistory() []*schema.Message {
 	return q.Memory.GetHistory()
 }

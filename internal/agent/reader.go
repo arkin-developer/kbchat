@@ -22,6 +22,7 @@ type ReaderAgent struct {
 	StoreTool *StoreFragmentsFunc
 }
 
+// NewReaderAgent 创建并初始化 ReaderAgent。
 func NewReaderAgent() *ReaderAgent {
 	ra := &ReaderAgent{
 		Verbose: config.App.AgentVerbose,
@@ -85,6 +86,7 @@ func NewReaderAgent() *ReaderAgent {
 	return ra
 }
 
+// GetSystemPrompt 返回系统提示词，用于指导片段采集。
 func (ra *ReaderAgent) GetSystemPrompt() string {
 	return `你是一名“证据采集助手”，你的唯一目标是：为用户问题选择并提交足以支撑答案的原文片段，而不是直接回答问题。
 
