@@ -78,6 +78,34 @@ func NewKBAgent() *KBAgent {
 	return a
 }
 
+// ClearContext 清空问答上下文（Qallm 历史消息）
+func (a *KBAgent) ClearContext() {
+	if a.qaLLM != nil {
+		a.qaLLM.ClearMemory()
+	}
+}
+
+// GetContextSize 获取上下文条数
+func (a *KBAgent) GetContextSize() int {
+	if a.qaLLM == nil {
+		return 0
+	}
+	return a.qaLLM.GetMemorySize()
+}
+
+// GetContextHistory 获取格式化的上下文历史（角色+内容）
+func (a *KBAgent) GetContextHistory() []string {
+	if a.qaLLM == nil {
+		return nil
+	}
+	msgs := a.qaLLM.GetHistory()
+	result := make([]string, 0, len(msgs))
+	for _, m := range msgs {
+		result = append(result, fmt.Sprintf("[%s] %s", m.Role, m.Content))
+	}
+	return result
+}
+
 func (a *KBAgent) createGraph() *compose.Graph[KBState, KBState] {
 	graph := compose.NewGraph[KBState, KBState]()
 
@@ -95,7 +123,8 @@ func (a *KBAgent) createGraph() *compose.Graph[KBState, KBState] {
 		a.routeFromStart,
 		map[string]bool{"embedding": true, "retrieve": true},
 	))
-	graph.AddEdge("embedding", "retrieve")
+	// 上传模式使用的 embedding 节点执行完成后直接结束
+	graph.AddEdge("embedding", compose.END)
 	// retrieve 节点后使用条件分支，根据检索结果决定下一步
 	graph.AddBranch("retrieve", compose.NewGraphBranch(
 		a.routeFromRetrieve,
@@ -124,9 +153,6 @@ func (a *KBAgent) createGraph() *compose.Graph[KBState, KBState] {
 	// 错误处理边 - 错误节点直接结束
 	graph.AddEdge("error", compose.END)
 
-	// 注意：在 eino 中，节点返回错误时会自动被框架处理
-	// 我们通过路由函数来手动处理错误状态，而不是使用手动添加的错误边
-
 	return graph
 }
 
@@ -145,6 +171,8 @@ func (a *KBAgent) routeFromRetrieve(ctx context.Context, state KBState) (string,
 	}
 	return "qa", nil // 正常流程，继续到问答节点
 }
+
+// routeFromEmbedding 已不再使用（embedding 节点已直接结束）
 
 // 路由函数：从完成检查节点决定下一步
 func (a *KBAgent) routeFromFinishCheck(ctx context.Context, state KBState) (string, error) {
@@ -241,6 +269,8 @@ func (a *KBAgent) EmbeddingNode(ctx context.Context, state KBState) (KBState, er
 			logger.Error("批量入库失败", "error", err)
 			return newState, fmt.Errorf("批量入库失败: %w", err)
 		}
+		// 上传模式完成后直接标记为完成，避免进入检索/问答
+		newState.FinishedState = &llms.FinishedState{Finished: true}
 	}
 	return newState, nil
 }

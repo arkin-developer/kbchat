@@ -146,6 +146,11 @@ func (q *Qallm) GetMemorySize() int {
 	return q.Memory.Size()
 }
 
+// GetHistory 返回原始历史消息
+func (q *Qallm) GetHistory() []*schema.Message {
+	return q.Memory.GetHistory()
+}
+
 // buildMessages使用 FString 构建消息
 func (q *Qallm) buildMessages(query string, contextDocs []ContextDoc) []*schema.Message {
 	contextText := q.buildContextTextFromDocs(contextDocs)
